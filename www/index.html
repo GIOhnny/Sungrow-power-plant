@@ -21,11 +21,30 @@
                 <span class="status-label" id="statusLabel">Connecting...</span>
             </div>
             <button class="btn-copy-token" id="btnCopyToken">Copy token</button>
+            <button class="btn-retry" id="btnRetry">⟳ Retry connection</button>
         </div>
     </header>
 
     <main>
+        <div class="credentials-warning hidden" id="credentialsWarning">
+            ⚠️ One or more credentials are missing. Please configure <strong>app_key</strong>, <strong>secret_key</strong>, <strong>user_account</strong> and <strong>user_password</strong> in the add-on options and restart.
+        </div>
         <h1>Welcome to Sungrow Power Plant</h1>
+
+        <section class="response-section">
+            <div class="response-header">
+                <span class="response-title">API Response</span>
+                <span class="response-meta" id="responseTimestamp"></span>
+            </div>
+            <pre id="responseBox"><code>No API call made yet.</code></pre>
+        </section>
+
+        <section class="response-section">
+            <div class="response-header">
+                <span class="response-title">cURL Command</span>
+            </div>
+            <pre id="curlBox"><code>Not generated yet.</code></pre>
+        </section>
     </main>
 
     <script src="app.js"></script>

@@ -88,6 +88,21 @@ header {
 .btn-copy-token:hover  { background: rgba(255,255,255,0.28); }
 .btn-copy-token.copied { background: #4caf50; border-color: #4caf50; }
 
+.btn-retry {
+    background: rgba(255,255,255,0.1);
+    border: 1px solid rgba(255,255,255,0.4);
+    color: #fff;
+    padding: 5px 14px;
+    border-radius: 20px;
+    cursor: pointer;
+    font-size: 0.82rem;
+    font-weight: 600;
+    transition: background 0.2s;
+}
+
+.btn-retry:hover    { background: rgba(255,255,255,0.25); }
+.btn-retry:active   { background: rgba(255,255,255,0.35); }
+
 /* ── Main content ── */
 main {
     flex: 1;
@@ -103,3 +118,64 @@ h1 {
     margin-bottom: 1.5rem;
     color: #1a73e8;
 }
+
+/* ── API Response box ── */
+.response-section {
+    width: 100%;
+    max-width: 860px;
+    margin-top: 24px;
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.1);
+}
+
+.response-header {
+    background: #1a73e8;
+    color: #fff;
+    padding: 10px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.response-title {
+    font-weight: 700;
+    font-size: 0.9rem;
+    letter-spacing: 0.5px;
+}
+
+.response-meta {
+    font-size: 0.8rem;
+    opacity: 0.8;
+}
+
+#responseBox {
+    background: #1e1e1e;
+    color: #d4d4d4;
+    padding: 16px;
+    font-family: 'Consolas', 'Monaco', monospace;
+    font-size: 0.85rem;
+    line-height: 1.6;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 400px;
+    overflow-y: auto;
+    margin: 0;
+}
+
+/* ── Credentials warning ── */
+.credentials-warning {
+    width: 100%;
+    max-width: 860px;
+    background: #fff3cd;
+    border: 1px solid #ffc107;
+    color: #7d5a00;
+    border-radius: 8px;
+    padding: 14px 18px;
+    margin-bottom: 20px;
+    font-size: 0.92rem;
+    line-height: 1.5;
+}
+
+.hidden { display: none; }

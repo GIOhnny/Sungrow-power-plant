@@ -1,52 +1,58 @@
-﻿#!/usr/bin/with-contenv bashio
+#!/bin/sh
 
-bashio::log.info "Starting Sungrow Power Plant add-on..."
+echo "[INFO] Starting Sungrow Power Plant add-on..."
 
-# Read required parameters
-APP_KEY=$(bashio::config 'app_key')
-SECRET_KEY=$(bashio::config 'secret_key')
-USER_ACCOUNT=$(bashio::config 'user_account')
-USER_PASSWORD=$(bashio::config 'user_password')
+OPTIONS_FILE=/data/options.json
 
-# Validate required parameters
-if bashio::var.is_empty "${APP_KEY}"; then
-    bashio::log.fatal "App Key is not set. Please configure 'app_key' in the add-on options."
+if [ ! -f "$OPTIONS_FILE" ]; then
+    echo "[FATAL] Options file not found: $OPTIONS_FILE"
     exit 1
 fi
 
-if bashio::var.is_empty "${SECRET_KEY}"; then
-    bashio::log.fatal "Secret Key is not set. Please configure 'secret_key' in the add-on options."
+echo "[INFO] Raw options.json:"
+cat "$OPTIONS_FILE"
+echo ""
+
+APP_KEY=$(jq -r '.app_key // empty' "$OPTIONS_FILE")
+SECRET_KEY=$(jq -r '.secret_key // empty' "$OPTIONS_FILE")
+USER_ACCOUNT=$(jq -r '.user_account // empty' "$OPTIONS_FILE")
+USER_PASSWORD=$(jq -r '.user_password // empty' "$OPTIONS_FILE")
+
+if [ -z "${APP_KEY}" ]; then
+    echo "[FATAL] app_key is not set in add-on options."
     exit 1
 fi
 
-if bashio::var.is_empty "${USER_ACCOUNT}"; then
-    bashio::log.fatal "User Account is not set. Please configure 'user_account' in the add-on options."
+if [ -z "${SECRET_KEY}" ]; then
+    echo "[FATAL] secret_key is not set in add-on options."
     exit 1
 fi
 
-if bashio::var.is_empty "${USER_PASSWORD}"; then
-    bashio::log.fatal "User Password is not set. Please configure 'user_password' in the add-on options."
+if [ -z "${USER_ACCOUNT}" ]; then
+    echo "[FATAL] user_account is not set in add-on options."
     exit 1
 fi
 
-bashio::log.info "All configuration parameters loaded successfully."
+if [ -z "${USER_PASSWORD}" ]; then
+    echo "[FATAL] user_password is not set in add-on options."
+    exit 1
+fi
 
-export APP_KEY="${APP_KEY}"
-export SECRET_KEY="${SECRET_KEY}"
-export USER_ACCOUNT="${USER_ACCOUNT}"
-export USER_PASSWORD="${USER_PASSWORD}"
+echo "[INFO] All credentials loaded successfully."
 
-# Generate config.js for the web application
-bashio::log.info "Generating web app configuration..."
-cat > /www/config.js <<EOF
+echo "[INFO] Generating /www/config.js..."
+cat > /www/config.js <<JSEOF
 window.SUNGROW_CONFIG = {
   appKey: "${APP_KEY}",
   secretKey: "${SECRET_KEY}",
   userAccount: "${USER_ACCOUNT}",
   userPassword: "${USER_PASSWORD}"
 };
-EOF
+JSEOF
 
-# Serve from /www directory
+echo "[INFO] config.js written:"
+cat /www/config.js
+
+echo "[INFO] Starting HTTP server on port 8000..."
 cd /www
-python3 -m http.server 8000
+exec python3 -m http.server 8000
