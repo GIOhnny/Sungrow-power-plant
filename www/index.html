@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Sungrow Power Plant</title>
+    <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+    <!-- Load add-on configuration (generated at runtime by run.sh) -->
+    <script src="config.js"></script>
+
+    <header>
+        <div class="header-brand">
+            <img src="../icon.png" alt="Sungrow logo" onerror="this.style.display='none'" />
+            <span>Sungrow Power Plant</span>
+        </div>
+        <div class="header-status">
+            <div class="status-indicator">
+                <div class="status-dot checking" id="statusDot"></div>
+                <span class="status-label" id="statusLabel">Connecting...</span>
+            </div>
+            <button class="btn-copy-token" id="btnCopyToken">Copy token</button>
+        </div>
+    </header>
+
+    <main>
+        <h1>Welcome to Sungrow Power Plant</h1>
+    </main>
+
+    <script src="app.js"></script>
+</body>
+</html>
