@@ -28,6 +28,75 @@ let _psId = null;
 // ── ps_key cache: Map<device_sn, ps_key> ─────────────────────────────────────
 const _psKeyMap = new Map();
 
+// ── Translation cache + helper (zh-CN → en via Google Translate free endpoint) ─
+const _translationCache = new Map();
+
+// Known Sungrow strings — resolved instantly without any network call
+const KNOWN_TRANSLATIONS = {
+    // type_name
+    '电表':           'Electricity Meter',
+    '储能逆变器':     'Energy Storage Inverter',
+    '通信模块':       'Communication Module',
+    '电池':           'Battery',
+    '逆变器':         'Inverter',
+    '采集器':         'Data Logger',
+    '汇流箱':         'Combiner Box',
+    '智能电表':       'Smart Meter',
+    '家庭储能':       'Home Energy Storage',
+    '家庭能源管理器': 'Home Energy Manager',
+    '单元':           'Unit',
+    '并网点':         'Grid Connection Point',
+    // factory_name
+    '江苏林洋电子有限公司':   'Linyang Electronics Co., Ltd.',
+    '阳光电源股份有限公司':   'Sungrow Power Supply Co., Ltd.',
+    '比亚迪股份有限公司':     'BYD Co., Ltd.',
+    '宁德时代新能源科技股份有限公司': 'CATL Co., Ltd.',
+};
+
+function needsTranslation(text) {
+    if (!text || typeof text !== 'string') return false;
+    // Contains any CJK unified ideograph
+    return /[\u4e00-\u9fff]/.test(text);
+}
+
+async function translateZh(text) {
+    if (!needsTranslation(text)) return text;
+
+    // 1. known static map (instant)
+    if (KNOWN_TRANSLATIONS[text]) return KNOWN_TRANSLATIONS[text];
+
+    // 2. runtime cache
+    if (_translationCache.has(text)) return _translationCache.get(text);
+
+    // 3. Google Translate free endpoint (no key required)
+    try {
+        const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=en&dt=t&q=${encodeURIComponent(text)}`;
+        const res  = await fetch(url, { signal: AbortSignal.timeout(5000) });
+        const json = await res.json();
+        // Response structure: [ [ ["translated","original",...], ... ], ... ]
+        const translated = json?.[0]?.map(seg => seg?.[0] ?? '').join('').trim();
+        const result = translated || text;
+        _translationCache.set(text, result);
+        console.log(`[TRANSLATE] "${text}" → "${result}"`);
+        return result;
+    } catch (err) {
+        console.warn(`[TRANSLATE] Failed to translate "${text}":`, err.message);
+        _translationCache.set(text, text); // cache original to avoid retry storm
+        return text;
+    }
+}
+
+async function translateDevices(pageList) {
+    if (!Array.isArray(pageList)) return pageList;
+    return Promise.all(pageList.map(async (dev) => {
+        const [type_name, factory_name] = await Promise.all([
+            translateZh(dev.type_name),
+            translateZh(dev.factory_name),
+        ]);
+        return { ...dev, type_name, factory_name };
+    }));
+}
+
 function tokenExpired() {
     return !_token || (Date.now() - _tokenTime) > TOKEN_TTL_MS;
 }
@@ -232,7 +301,17 @@ router.get('/devices', async (req, res) => {
             console.log(`[INFO] Cached ps_key for ${_psKeyMap.size} device(s)`);
         }
 
-        return res.json(data);
+        // Translate type_name and factory_name from Chinese to English
+        const translatedList = await translateDevices(devList);
+        const responseData = {
+            ...data,
+            result_data: {
+                ...data.result_data,
+                pageList: translatedList
+            }
+        };
+
+        return res.json(responseData);
     } catch (err) {
         console.error('[ERROR] /api/devices crashed:', err);
         return res.status(500).json({ error: err.message, stack: err.stack });
