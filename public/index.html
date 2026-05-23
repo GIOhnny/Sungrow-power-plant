@@ -94,6 +94,53 @@
                         </transition>
                     </div>
 
+                    <!-- Device List tab -->
+                    <div class="tab-panel" id="tab-devices" v-else-if="activeTab === 'devices'" key="devices">
+                        <div class="panel-toolbar">
+                            <span class="panel-meta" v-if="devicesTimestamp">Last updated: {{ devicesTimestamp }}</span>
+                            <button class="btn-refresh" @click="fetchDevices" :disabled="devicesLoading">
+                                <span v-if="devicesLoading">⏳ Loading…</span>
+                                <span v-else>⟳ Refresh</span>
+                            </button>
+                        </div>
+
+                        <div v-if="devicesLoading" class="device-list">
+                            <div class="device-card skeleton" v-for="n in 3" :key="n">
+                                <div class="skeleton-line wide"></div>
+                                <div class="skeleton-line medium"></div>
+                                <div class="skeleton-line medium"></div>
+                            </div>
+                        </div>
+                        <div v-else-if="devicesError" class="placeholder error">⚠️ {{ devicesError }}</div>
+                        <div v-else-if="devices.length === 0" class="placeholder">No devices found.</div>
+                        <div v-else class="device-list">
+                            <div class="device-card" v-for="d in devices" :key="d.device_sn ?? d.uuid">
+                                <!-- Card header -->
+                                <div class="device-header">
+                                    <div class="device-header-left">
+                                        <span class="device-name">{{ d.device_name ?? d.device_sn ?? '—' }}</span>
+                                        <span class="device-model">{{ d.device_model_code ?? '' }}</span>
+                                    </div>
+                                    <div class="device-header-right">
+                                        <span class="device-badge" :class="faultClass(d.dev_fault_status)">
+                                            {{ faultStatus(d.dev_fault_status) }}
+                                        </span>
+                                        <span class="device-type-label">{{ d.type_name ?? '' }}</span>
+                                    </div>
+                                </div>
+                                <!-- Fields table -->
+                                <table class="device-table">
+                                    <tbody>
+                                        <tr v-for="row in deviceFields(d)" :key="row.label">
+                                            <td class="field-key">{{ row.label }}</td>
+                                            <td class="field-val">{{ row.value }}</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- Debug tab -->
                     <div class="tab-panel" id="tab-debug" v-else-if="activeTab === 'debug'" key="debug">
                         <div class="debug-grid">
@@ -109,6 +156,13 @@
                                     <span class="response-title">Power Station API Response</span>
                                 </div>
                                 <pre>{{ stationResponse || 'No API call made yet.' }}</pre>
+                            </section>
+                            <section class="response-section">
+                                <div class="response-header">
+                                    <span class="response-title">Device List API Response</span>
+                                    <span class="response-meta">{{ devicesTimestamp }}</span>
+                                </div>
+                                <pre>{{ devicesResponse || 'No API call made yet.' }}</pre>
                             </section>
                         </div>
                     </div>

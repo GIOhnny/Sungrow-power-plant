@@ -22,6 +22,12 @@ let _token     = null;
 let _tokenTime = 0;
 const TOKEN_TTL_MS = 55 * 60 * 1000; // refresh 5 min before the 1h iSolarCloud expiry
 
+// ── ps_id cache (populated after first successful /api/stations call) ─────────
+let _psId = null;
+
+// ── ps_key cache: Map<device_sn, ps_key> ─────────────────────────────────────
+const _psKeyMap = new Map();
+
 function tokenExpired() {
     return !_token || (Date.now() - _tokenTime) > TOKEN_TTL_MS;
 }
@@ -157,11 +163,87 @@ router.get('/stations', async (req, res) => {
             }, creds.secretKey);
         }
 
+        // Cache ps_id from first station for use by /api/devices
+        const pageList = data?.result_data?.pageList ?? [];
+        if (!_psId && pageList.length > 0) {
+            _psId = String(pageList[0].ps_id);
+            console.log(`[INFO] Cached ps_id from stations: ${_psId}`);
+        }
+
         return res.json(data);
     } catch (err) {
         console.error('[ERROR] /api/stations crashed:', err);
         return res.status(500).json({ error: err.message, stack: err.stack });
     }
+});
+
+// ── Helper: call an endpoint with automatic token-retry on expiry ─────────────
+async function sungrowPostWithRetry(endpoint, bodyFn, secretKey) {
+    let token = await ensureToken();
+    if (!token) return { _authError: true };
+
+    let data = await sungrowPost(endpoint, bodyFn(token), secretKey);
+
+    const code = data?.result_code ?? '';
+    const msg  = (data?.result_msg ?? '').toLowerCase();
+    if (code === '303' || code === 303 || msg.includes('token') || msg.includes('expire')) {
+        console.warn('[WARN] Token expired — re-authenticating…');
+        await login();
+        token = _token;
+        if (!token) return { _authError: true };
+        data = await sungrowPost(endpoint, bodyFn(token), secretKey);
+    }
+    return data;
+}
+
+// GET /api/devices  — device list for the first known plant
+router.get('/devices', async (req, res) => {
+    try {
+        const creds = getCreds();
+
+        // Resolve ps_id: use cached value or fetch stations first
+        if (!_psId) {
+            console.log('[INFO] ps_id not cached — fetching stations first…');
+            const stationsData = await sungrowPostWithRetry('/getPowerStationList',
+                (tok) => ({ appkey: creds.appKey, token: tok, curPage: 1, size: 10 }),
+                creds.secretKey
+            );
+            if (stationsData._authError) return res.status(401).json({ error: 'Not authenticated' });
+            const list = stationsData?.result_data?.pageList ?? [];
+            if (list.length === 0) return res.status(404).json({ error: 'No power stations found — cannot determine ps_id' });
+            _psId = String(list[0].ps_id);
+            console.log(`[INFO] Cached ps_id: ${_psId}`);
+        }
+
+        const data = await sungrowPostWithRetry('/getDeviceList',
+            (tok) => ({ appkey: creds.appKey, token: tok, ps_id: _psId, curPage: 1, size: 50 }),
+            creds.secretKey
+        );
+        if (data._authError) return res.status(401).json({ error: 'Not authenticated' });
+
+        // Cache ps_key for each device keyed by device_sn
+        const devList = data?.result_data?.pageList ?? [];
+        for (const dev of devList) {
+            if (dev.device_sn && dev.ps_key) {
+                _psKeyMap.set(String(dev.device_sn), dev.ps_key);
+            }
+        }
+        if (devList.length > 0) {
+            console.log(`[INFO] Cached ps_key for ${_psKeyMap.size} device(s)`);
+        }
+
+        return res.json(data);
+    } catch (err) {
+        console.error('[ERROR] /api/devices crashed:', err);
+        return res.status(500).json({ error: err.message, stack: err.stack });
+    }
+});
+
+// GET /api/pskeys  — expose cached ps_key map (device_sn → ps_key)
+router.get('/pskeys', (req, res) => {
+    const obj = {};
+    _psKeyMap.forEach((v, k) => { obj[k] = v; });
+    return res.json(obj);
 });
 
 module.exports = router;
