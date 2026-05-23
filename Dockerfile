@@ -2,21 +2,22 @@
 ARG BUILD_FROM
 FROM $BUILD_FROM
 
-# Install required packages
-RUN \
-    apk add --no-cache \
-    python3 \
-    jq
+# Install Node.js 20 (LTS) + npm + jq
+RUN apk add --no-cache nodejs~=20 npm jq || \
+    apk add --no-cache nodejs npm jq
 
-WORKDIR /data
+WORKDIR /app
 
-# Copy run script and web content
-COPY run.sh /
-COPY www/ /www/
+# Install Node dependencies
+COPY server/package.json ./
+RUN npm install --omit=dev
 
-# Ensure config.js is never baked into the image — it is generated at runtime by run.sh
-RUN rm -f /www/config.js
+# Copy server code and frontend
+COPY server/ ./server/
+COPY public/ ./public/
 
+# Copy run script
+COPY run.sh /run.sh
 RUN chmod a+x /run.sh
 
 CMD [ "/run.sh" ]

@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Sungrow Power Plant</title>
+    <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+    <div id="app">
+
+        <!-- ── Header ── -->
+        <header>
+            <div class="header-brand">
+                <img src="../icon.png" alt="Sungrow logo" @error="$event.target.style.display='none'" />
+                <span>Sungrow Power Plant</span>
+            </div>
+            <div class="header-status">
+                <div class="status-indicator">
+                    <div class="status-dot" :class="statusDotClass"></div>
+                    <span class="status-label">{{ statusLabel }}</span>
+                </div>
+                <button class="btn-retry" @click="refresh">⟳ Retry</button>
+            </div>
+        </header>
+
+        <main>
+            <!-- ── Credentials warning ── -->
+            <transition name="fade">
+                <div class="credentials-warning" v-if="missingCreds.length > 0">
+                    ⚠️ Missing credentials: <strong>{{ missingCreds.join(', ') }}</strong>.
+                    Please configure them in the add-on options and restart.
+                </div>
+            </transition>
+
+            <!-- ── Tab bar ── -->
+            <nav class="tab-bar">
+                <button
+                    class="tab-btn"
+                    :class="{ active: activeTab === tab.id }"
+                    v-for="tab in tabs"
+                    :key="tab.id"
+                    @click="activeTab = tab.id"
+                >
+                    {{ tab.label }}
+                </button>
+            </nav>
+
+            <!-- ── Tab panels ── -->
+            <div class="tab-panels">
+                <transition name="slide-fade" mode="out-in">
+
+                    <!-- Power Station tab -->
+                    <div class="tab-panel" id="tab-power-station" v-if="activeTab === 'power-station'" key="power-station">
+                        <div class="panel-toolbar">
+                            <span class="panel-meta" v-if="stationTimestamp">Last updated: {{ stationTimestamp }}</span>
+                            <button class="btn-refresh" @click="fetchStations" :disabled="stationsLoading">
+                                <span v-if="stationsLoading">⏳ Loading…</span>
+                                <span v-else>⟳ Refresh</span>
+                            </button>
+                        </div>
+
+                        <transition name="fade" mode="out-in">
+                            <div v-if="stationsLoading" key="loading" class="station-list">
+                                <div class="station-card skeleton" v-for="n in 2" :key="n">
+                                    <div class="skeleton-line wide"></div>
+                                    <div class="skeleton-line medium"></div>
+                                    <div class="skeleton-metrics">
+                                        <div class="skeleton-metric" v-for="m in 6" :key="m"></div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div v-else-if="stationError" key="error" class="placeholder error">⚠️ {{ stationError }}</div>
+                            <div v-else-if="stations.length === 0" key="empty" class="placeholder">No power stations found.</div>
+                            <div v-else key="list" class="station-list">
+                                <transition-group name="card" tag="div" class="station-list-inner">
+                                    <div class="station-card" v-for="s in stations" :key="s.ps_id">
+                                        <div class="station-header">
+                                            <div class="station-name">{{ s.ps_name ?? '—' }}</div>
+                                            <div class="station-status" :class="s.ps_status === 1 ? 'online' : 'offline'">
+                                                {{ s.ps_status === 1 ? '● Online' : '● Offline' }}
+                                            </div>
+                                        </div>
+                                        <div class="station-location">📍 {{ s.ps_location ?? '—' }}</div>
+                                        <div class="station-metrics">
+                                            <div class="metric" v-for="m in stationMetrics(s)" :key="m.label">
+                                                <span class="metric-label">{{ m.label }}</span>
+                                                <span class="metric-value">{{ m.value }}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </transition-group>
+                            </div>
+                        </transition>
+                    </div>
+
+                    <!-- Debug tab -->
+                    <div class="tab-panel" id="tab-debug" v-else-if="activeTab === 'debug'" key="debug">
+                        <div class="debug-grid">
+                            <section class="response-section">
+                                <div class="response-header">
+                                    <span class="response-title">Login API Response</span>
+                                    <span class="response-meta">{{ loginTimestamp }}</span>
+                                </div>
+                                <pre>{{ loginResponse || 'No API call made yet.' }}</pre>
+                            </section>
+                            <section class="response-section">
+                                <div class="response-header">
+                                    <span class="response-title">Power Station API Response</span>
+                                </div>
+                                <pre>{{ stationResponse || 'No API call made yet.' }}</pre>
+                            </section>
+                        </div>
+                    </div>
+
+                </transition>
+            </div>
+        </main>
+    </div>
+
+    <!-- Vue 3 CDN -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
