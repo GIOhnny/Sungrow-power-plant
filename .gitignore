@@ -1,3 +1,6 @@
+# Local install script (contains credentials — never commit)
+localInstall.sh
+
 # Python virtual environment
 .venv/
 venv/

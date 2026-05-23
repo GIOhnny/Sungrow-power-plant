@@ -189,11 +189,171 @@ document.getElementById('btnCopyToken').addEventListener('click', async () => {
     }
 });
 
+// ── Power Station API ─────────────────────────────────────────────────────────
+
+async function fetchPowerStationList() {
+    const cfg = window.SUNGROW_CONFIG || {};
+    const listEl = document.getElementById('stationList');
+    const tsEl   = document.getElementById('stationTimestamp');
+
+    listEl.innerHTML = '<p class="placeholder">Loading…</p>';
+
+    // Ensure we have a token — login first if needed
+    if (!_token) {
+        log('info', 'No token yet — running login before fetchPowerStationList');
+        await checkConnection();
+    }
+
+    if (!_token) {
+        listEl.innerHTML = '<p class="placeholder error">⚠️ Cannot load stations — login failed.</p>';
+        return;
+    }
+
+    const result = await callPowerStationList(cfg, _token);
+
+    // Token expired? Re-login once and retry
+    if (result.expired) {
+        log('warn', 'Token expired — re-authenticating…');
+        await checkConnection();
+        if (!_token) {
+            listEl.innerHTML = '<p class="placeholder error">⚠️ Re-login failed.</p>';
+            return;
+        }
+        const retry = await callPowerStationList(cfg, _token);
+        renderStationList(retry.data, tsEl, listEl);
+    } else {
+        renderStationList(result.data, tsEl, listEl);
+    }
+}
+
+async function callPowerStationList(cfg, token) {
+    const requestBody = {
+        appkey:  cfg.appKey || '',
+        token:   token,
+        curPage: 1,
+        size:    10
+    };
+
+    // Show cURL equivalent before the call
+    document.getElementById('stationCurlBox').textContent =
+`curl --location 'https://gateway.isolarcloud.eu/openapi/getPowerStationList' \\
+  --header 'x-access-key: ${cfg.secretKey ? '***' : '(empty)'}' \\
+  --header 'sys_code: 901' \\
+  --header 'Content-Type: application/json;charset=UTF-8' \\
+  --data '${JSON.stringify({ ...requestBody, token: token ? '***' : '(empty)' }, null, 2)}'`;
+
+    try {
+        const res = await fetch('https://gateway.isolarcloud.eu/openapi/getPowerStationList', {
+            method: 'POST',
+            headers: {
+                'x-access-key': cfg.secretKey || '',
+                'sys_code':     '901',
+                'Content-Type': 'application/json;charset=UTF-8'
+            },
+            body: JSON.stringify(requestBody)
+        });
+
+        const data = await res.json();
+        log('info', 'getPowerStationList response', data);
+
+        // Show raw response
+        document.getElementById('stationResponseBox').textContent =
+            JSON.stringify({ status: res.status, statusText: res.statusText, body: data }, null, 2);
+
+        const code = data?.result_code ?? data?.resultCode ?? '';
+        const msg  = (data?.result_msg  ?? data?.resultMsg  ?? '').toLowerCase();
+
+        // Detect token expiry — iSolarCloud returns result_code 303 or msg containing "token"
+        if (code === '303' || code === 303 || msg.includes('token') || msg.includes('expire')) {
+            return { expired: true, data: null };
+        }
+
+        return { expired: false, data };
+    } catch (err) {
+        log('error', 'getPowerStationList call failed', err.message);
+        document.getElementById('stationResponseBox').textContent =
+            JSON.stringify({ error: err.message }, null, 2);
+        return { expired: false, data: { error: err.message } };
+    }
+}
+
+function renderStationList(data, tsEl, listEl) {
+    tsEl.textContent = `Last updated: ${new Date().toLocaleTimeString()}`;
+
+    if (!data) {
+        listEl.innerHTML = '<p class="placeholder error">⚠️ No data received.</p>';
+        return;
+    }
+
+    const stations = data?.result_data?.pageList ?? [];
+
+    if (!Array.isArray(stations) || stations.length === 0) {
+        listEl.innerHTML = `<p class="placeholder">No power stations found.</p>
+            <pre class="raw-response">${JSON.stringify(data, null, 2)}</pre>`;
+        return;
+    }
+
+    // ps_fault_status: 1 = Fault, 2 = Alarm, 3 = Normal
+    const faultLabel = { 1: '🔴 Fault', 2: '⚠️ Alarm', 3: '✅ Normal' };
+
+    listEl.innerHTML = stations.map(s => {
+        const isOnline   = s.ps_status === 1;
+        const faultStr   = faultLabel[s.ps_fault_status] ?? '—';
+
+        // Energy fields: API returns "度" (Chinese kWh) — always display as kWh
+        const currPower   = s.curr_power?.value   != null ? `${s.curr_power.value} W`    : '—';
+        const todayEnergy = s.today_energy?.value != null ? `${s.today_energy.value} kWh` : '—';
+        const totalEnergy = s.total_energy?.value != null ? `${s.total_energy.value} kWh` : '—';
+        const capacity    = s.total_capcity?.value != null ? `${s.total_capcity.value} ${s.total_capcity.unit}` : '—';
+
+        // total_income unit from API is locale-specific — always display as CNY
+        const income      = s.total_income?.value != null ? `${s.total_income.value} CNY` : '—';
+        const gridConn   = s.grid_connection_status === 1 ? '🔌 Grid-connected' : '🔌 Not grid-connected';
+
+        return `
+        <div class="station-card">
+            <div class="station-header">
+                <div class="station-name">${s.ps_name ?? '—'}</div>
+                <div class="station-status ${isOnline ? 'online' : 'offline'}">
+                    ${isOnline ? '● Online' : '● Offline'}
+                </div>
+            </div>
+            <div class="station-location">📍 ${s.ps_location ?? '—'}</div>
+            <div class="station-metrics">
+                <div class="metric"><span class="metric-label">Current Power</span><span class="metric-value">${currPower}</span></div>
+                <div class="metric"><span class="metric-label">Today's Energy</span><span class="metric-value">${todayEnergy}</span></div>
+                <div class="metric"><span class="metric-label">Total Energy</span><span class="metric-value">${totalEnergy}</span></div>
+                <div class="metric"><span class="metric-label">Capacity</span><span class="metric-value">${capacity}</span></div>
+                <div class="metric"><span class="metric-label">Total Income</span><span class="metric-value">${income}</span></div>
+                <div class="metric"><span class="metric-label">Fault Status</span><span class="metric-value">${faultStr}</span></div>
+                <div class="metric"><span class="metric-label">Grid</span><span class="metric-value">${gridConn}</span></div>
+                <div class="metric"><span class="metric-label">Installed</span><span class="metric-value">${s.install_date?.split(' ')[0] ?? '—'}</span></div>
+            </div>
+        </div>`;
+    }).join('');
+}
+
+// ── Tab switching ─────────────────────────────────────────────────────────────
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(btn.dataset.tab).classList.add('active');
+    });
+});
+
 // ── Retry button ──────────────────────────────────────────────────────────────
 
 document.getElementById('btnRetry').addEventListener('click', () => {
     log('info', 'Retry connection triggered by user');
     checkConnection();
+});
+
+document.getElementById('btnRefreshStation').addEventListener('click', () => {
+    log('info', 'Manual station refresh triggered');
+    fetchPowerStationList();
 });
 
 // ── Init ──────────────────────────────────────────────────────────────────────
@@ -205,6 +365,7 @@ log('info', 'App initialised — config loaded', {
     userPassword:window.SUNGROW_CONFIG?.userPassword? '***' : '(empty)'
 });
 
-checkConnection();
+checkConnection().then(() => fetchPowerStationList());
 setInterval(checkConnection, 5 * 60 * 1000);
+setInterval(fetchPowerStationList, 5 * 60 * 1000);
 

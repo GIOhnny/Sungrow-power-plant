@@ -29,22 +29,55 @@
         <div class="credentials-warning hidden" id="credentialsWarning">
             ⚠️ One or more credentials are missing. Please configure <strong>app_key</strong>, <strong>secret_key</strong>, <strong>user_account</strong> and <strong>user_password</strong> in the add-on options and restart.
         </div>
-        <h1>Welcome to Sungrow Power Plant</h1>
 
-        <section class="response-section">
-            <div class="response-header">
-                <span class="response-title">API Response</span>
-                <span class="response-meta" id="responseTimestamp"></span>
-            </div>
-            <pre id="responseBox"><code>No API call made yet.</code></pre>
-        </section>
+        <!-- ── Tab bar ── -->
+        <nav class="tab-bar">
+            <button class="tab-btn active" data-tab="tab-power-station">⚡ Power Station</button>
+            <button class="tab-btn" data-tab="tab-debug">🛠 Debug</button>
+        </nav>
 
-        <section class="response-section">
-            <div class="response-header">
-                <span class="response-title">cURL Command</span>
+        <!-- ── Tab: Power Station ── -->
+        <div class="tab-panel active" id="tab-power-station">
+            <div class="panel-toolbar">
+                <span class="panel-meta" id="stationTimestamp"></span>
+                <button class="btn-refresh" id="btnRefreshStation">⟳ Refresh</button>
             </div>
-            <pre id="curlBox"><code>Not generated yet.</code></pre>
-        </section>
+            <div id="stationList" class="station-list">
+                <p class="placeholder">Loading power station data…</p>
+            </div>
+        </div>
+
+        <!-- ── Tab: Debug ── -->
+        <div class="tab-panel" id="tab-debug">
+            <section class="response-section">
+                <div class="response-header">
+                    <span class="response-title">Login API Response</span>
+                    <span class="response-meta" id="responseTimestamp"></span>
+                </div>
+                <pre id="responseBox">No API call made yet.</pre>
+            </section>
+
+            <section class="response-section station-response-section">
+                <div class="response-header">
+                    <span class="response-title">Power Station API Response</span>
+                </div>
+                <pre id="stationResponseBox">No API call made yet.</pre>
+            </section>
+
+            <section class="response-section station-curl-section">
+                <div class="response-header">
+                    <span class="response-title">cURL Command</span>
+                </div>
+                <pre id="stationCurlBox">Not generated yet.</pre>
+            </section>
+
+            <section class="response-section login-curl-section">
+                <div class="response-header">
+                    <span class="response-title">Login cURL Command</span>
+                </div>
+                <pre id="curlBox">Not generated yet.</pre>
+            </section>
+        </div>
     </main>
 
     <script src="app.js"></script>
