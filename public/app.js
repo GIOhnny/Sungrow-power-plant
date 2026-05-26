@@ -8,9 +8,11 @@ createApp({
         // ── State ─────────────────────────────────────────────────────────────
         const activeTab       = ref('power-station');
         const tabs = [
-            { id: 'power-station', label: '⚡ Power Station' },
-            { id: 'devices',       label: '🔌 Device List'   },
-            { id: 'debug',         label: '🛠 Debug' }
+            { id: 'power-station', label: '⚡ Power Station'        },
+            { id: 'devices',       label: '🔌 Device List'          },
+            { id: 'ess',           label: '🔋 Energy Storage System' },
+            { id: 'meter',         label: '🔢 Meter'                 },
+            { id: 'debug',         label: '🛠 Debug'                 }
         ];
 
         const connected       = ref(false);
@@ -31,6 +33,223 @@ createApp({
         const devicesError     = ref('');
         const devicesTimestamp = ref('');
         const devicesResponse  = ref('');
+
+        // ── ESS (Energy Storage System) state ────────────────────────────────
+        const essMetrics   = ref([]);
+        const essLoading   = ref(false);
+        const essError     = ref('');
+        const essTimestamp = ref('');
+        const essResponse  = ref('');
+        const essCurl      = ref('');
+        const essStatus    = ref('');
+
+        // point_id → { label, unit }
+        const ESS_POINTS = {
+            '13146': { label: 'Operating Status',              unit: '' },
+            '13141': { label: 'Battery Level (SOC)',           unit: '%' },
+            '13142': { label: 'Battery Health (SOH)',          unit: '%' },
+            '13143': { label: 'Battery Temperature',          unit: '℃' },
+            '13138': { label: 'Battery Voltage',               unit: 'V' },
+            '13139': { label: 'Battery Current',               unit: 'A' },
+            '13140': { label: 'Battery Capacity',              unit: 'Wh' },
+            '13126': { label: 'Battery Charging Power',        unit: 'W' },
+            '13150': { label: 'Battery Discharging Power',     unit: 'W' },
+            '13028': { label: 'Battery Charging Energy Today', unit: 'Wh' },
+            '13029': { label: 'Battery Discharging Energy Today', unit: 'Wh' },
+            '13034': { label: 'Total Battery Charging Energy', unit: 'Wh' },
+            '13035': { label: 'Total Battery Discharging Energy', unit: 'Wh' },
+            '13162': { label: 'Max. Charging Current (BMS)',   unit: 'A' },
+            '13163': { label: 'Max. Discharging Current (BMS)',unit: 'A' },
+            '13011': { label: 'Active Power',                  unit: 'W' },
+            '13012': { label: 'Total Reactive Power',          unit: 'var' },
+            '13003': { label: 'Total DC Power',                unit: 'W' },
+            '13013': { label: 'Total Power Factor',            unit: '' },
+            '13007': { label: 'Grid Frequency',                unit: 'Hz' },
+            '13157': { label: 'Phase A Voltage',               unit: 'V' },
+            '13008': { label: 'Phase A Current',               unit: 'A' },
+            '18068': { label: 'Total Backup Power',            unit: 'W' },
+            '18062': { label: 'Phase A Backup Current',        unit: 'A' },
+            '18065': { label: 'Phase A Backup Power',          unit: 'W' },
+            '13119': { label: 'Load Power',                    unit: 'W' },
+            '13130': { label: 'Total Load Consumption',        unit: 'Wh' },
+            '13199': { label: 'Daily Load Consumption',        unit: 'Wh' },
+            '13121': { label: 'Feed-in Power',                 unit: 'W' },
+            '13122': { label: 'Feed-in Energy Today',          unit: 'Wh' },
+            '13125': { label: 'Total Feed-in Energy',          unit: 'Wh' },
+            '13149': { label: 'Purchased Power',               unit: 'W' },
+            '13147': { label: 'Energy Purchased Today',        unit: 'Wh' },
+            '13148': { label: 'Total Purchased Energy',        unit: 'Wh' },
+            '13112': { label: 'Daily PV Yield',                unit: 'Wh' },
+            '13134': { label: 'Total PV Yield',                unit: 'Wh' },
+            '13172': { label: 'Daily Self-Sufficiency Rate',   unit: '' },
+            '13144': { label: 'Daily Self-consumption Rate',   unit: '' },
+            '13160': { label: 'Array Insulation Resistance',   unit: 'kΩ' },
+            '13161': { label: 'Bus Voltage',                   unit: 'V' },
+            '13001': { label: 'MPPT1 Voltage',                 unit: 'V' },
+            '13002': { label: 'MPPT1 Current',                 unit: 'A' },
+            '13105': { label: 'MPPT2 Voltage',                 unit: 'V' },
+            '13106': { label: 'MPPT2 Current',                 unit: 'A' },
+            '13019': { label: 'Internal Air Temperature',      unit: '℃' },
+            '13173': { label: 'Feed-in Energy Today (PV)',     unit: 'Wh' },
+            '13175': { label: 'Total Feed-in Energy (PV)',     unit: 'Wh' },
+            '13174': { label: 'Daily Battery Charging from PV',unit: 'Wh' },
+            '13176': { label: 'Total Battery Charging from PV',unit: 'Wh' },
+            '13137': { label: 'Total Load Energy from PV',     unit: 'Wh' },
+            '13116': { label: 'Daily Direct Energy Consumption',unit: 'Wh' },
+            '13018': { label: 'Total Apparent Power',          unit: 'VA' },
+            '13187': { label: 'AC Voltage',                    unit: 'V' },
+            '13188': { label: 'AC Current',                    unit: 'A' },
+            '18095': { label: 'Ch2 Phase C Feed-in Energy',    unit: 'Wh' },
+        };
+
+        const ESS_GROUPS = [
+            {
+                title: '🔋 Battery',
+                ids: ['13141','13142','13143','13138','13139','13140','13126','13150','13028','13029','13034','13035','13162','13163','13174','13176']
+            },
+            {
+                title: '⚡ Inverter',
+                ids: ['13146','13011','13003','13013','13007','13157','13008','13019','13160','13161','13187','13188','13001','13002','13105','13106','13018']
+            },
+            {
+                title: '🏠 Load & Grid',
+                ids: ['13119','13130','13199','13137','13116','13121','13122','13125','13149','13147','13148','13172','13144','13173','13175','18068','18065','18062','18095']
+            },
+        ];
+
+        // Decode the operating status bitmask/code to a human-readable string
+        const OPERATING_STATUS_MAP = {
+            0:     'Grid-connected operation',
+            1:     'Shut down',
+            2:     'Awaiting startup',
+            4:     'Emergency stop',
+            8:     'Standby',
+            16:    'Initial standby',
+            32:    'Starting up',
+            64:    'Grid-connected, operating normally',
+            65:    'Off-grid DC charging',
+            20:    'Microgrid operation',
+            128:   'Derated running',
+            256:   'Operation fault',
+            512:   'Update failed',
+            1024:  'Maintenance mode',
+            2048:  'Forced mode',
+            4096:  'Off-grid',
+            4608:  'Initial standby',
+            4864:  'Awaiting startup',
+            5120:  'Standby',
+            5376:  'Emergency stop',
+            5632:  'Starting up',
+            5888:  'AFCI self-test',
+            6400:  'Security mode',
+            8192:  'Open loop',
+            9472:  'LCD/DSP comm. fault',
+            9473:  'Restarting',
+            16384: 'Energy dispatch mode',
+            16385: 'Emergency charging mode',
+            16435: 'Low insulation resistance',
+            16439: 'Insulation board anomaly',
+            20992: 'Shutting down',
+            21760: 'Shut down due to faults',
+            32768: 'Shut down',
+            33024: 'Derated running',
+            33280: 'Dispatched running',
+            33792: 'Anti-PID running',
+            37120: 'Running with alarm',
+            4369:  'Uninitialized',
+        };
+
+        function decodeOperatingStatus(val) {
+            if (val == null || val === '') return '—';
+            const num = Number(val);
+            return OPERATING_STATUS_MAP[num] ?? `Code ${val}`;
+        }
+
+        // Priority groups for the battery dashboard display
+        const BATTERY_GROUPS = [
+            {
+                title: '🔋 Battery',
+                ids: ['13141','13142','13143','13138','13139','13140','13126','13150','13028','13029','13034','13035','13162','13163','13174','13176']
+            },
+            {
+                title: '⚡ Inverter',
+                ids: ['13146','13011','13003','13013','13007','13157','13008','13019','13160','13161','13187','13188','13001','13002','13105','13106','13018']
+            },
+            {
+                title: '🏠 Load & Grid',
+                ids: ['13119','13130','13199','13137','13116','13121','13122','13125','13149','13147','13148','13172','13144','13173','13175','18068','18065','18062','18095']
+            },
+        ];
+
+        // ── Meter state & constants ───────────────────────────────────────────
+        const meterMetrics   = ref([]);
+        const meterLoading   = ref(false);
+        const meterError     = ref('');
+        const meterTimestamp = ref('');
+        const meterResponse  = ref('');
+        const meterCurl      = ref('');
+
+        const METER_POINTS = {
+            // Real-time measurements
+            '8000': { label: 'Phase A Voltage',                unit: 'V'    },
+            '8001': { label: 'Phase B Voltage',                unit: 'V'    },
+            '8002': { label: 'Phase C Voltage',                unit: 'V'    },
+            '8003': { label: 'A-B Line Voltage',               unit: 'V'    },
+            '8004': { label: 'B-C Line Voltage',               unit: 'V'    },
+            '8005': { label: 'C-A Line Voltage',               unit: 'V'    },
+            '8006': { label: 'Phase A Current',                unit: 'A'    },
+            '8007': { label: 'Phase B Current',                unit: 'A'    },
+            '8008': { label: 'Phase C Current',                unit: 'A'    },
+            '8064': { label: 'Frequency',                      unit: 'Hz'   },
+            '8018': { label: 'Active Power',                   unit: 'W'    },
+            '8022': { label: 'Reactive Power',                 unit: 'var'  },
+            '8014': { label: 'Power Factor',                   unit: ''     },
+            '8026': { label: 'Apparent Power',                 unit: 'VA'   },
+            '8076': { label: 'Phase A Active Power',           unit: 'W'    },
+            '8077': { label: 'Phase B Active Power',           unit: 'W'    },
+            '8078': { label: 'Phase C Active Power',           unit: 'W'    },
+            // Energy totals
+            '8030': { label: 'Forward Active Energy',          unit: 'Wh'   },
+            '8031': { label: 'Reverse Active Energy',          unit: 'Wh'   },
+            '8062': { label: 'Daily Forward Active Energy',    unit: 'Wh'   },
+            '8063': { label: 'Daily Reverse Active Energy',    unit: 'Wh'   },
+            '8032': { label: 'Forward Reactive Energy',        unit: 'varh' },
+            '8033': { label: 'Reverse Reactive Energy',        unit: 'varh' },
+            '8084': { label: 'Daily Direct Power Consumption', unit: 'Wh'   },
+            '8085': { label: 'Total Direct Power Consumption', unit: 'Wh'   },
+            // Time-of-use bands
+            '8034': { label: 'Peak Forward Active Energy',     unit: 'Wh'   },
+            '8035': { label: 'Peak Reverse Active Energy',     unit: 'Wh'   },
+            '8036': { label: 'Peak Forward Reactive Energy',   unit: 'Wh'   },
+            '8037': { label: 'Peak Reverse Reactive Energy',   unit: 'Wh'   },
+            '8038': { label: 'Valley Forward Active Energy',   unit: 'Wh'   },
+            '8039': { label: 'Valley Reverse Active Energy',   unit: 'Wh'   },
+            '8040': { label: 'Valley Forward Reactive Energy', unit: 'Wh'   },
+            '8041': { label: 'Valley Reverse Reactive Energy', unit: 'Wh'   },
+            '8042': { label: 'Flat Forward Active Energy',     unit: 'Wh'   },
+            '8043': { label: 'Flat Reverse Active Energy',     unit: 'Wh'   },
+            '8044': { label: 'Flat Forward Reactive Energy',   unit: 'Wh'   },
+            '8045': { label: 'Flat Reverse Reactive Energy',   unit: 'Wh'   },
+            '8058': { label: 'Wave Forward Active Energy',     unit: 'Wh'   },
+            '8059': { label: 'Wave Reverse Active Energy',     unit: 'Wh'   },
+            '8060': { label: 'Wave Forward Reactive Energy',   unit: 'Wh'   },
+            '8061': { label: 'Wave Reverse Reactive Energy',   unit: 'Wh'   },
+        };
+
+        const METER_GROUPS = [
+            {
+                title: '⚡ Real-time',
+                ids: ['8000','8001','8002','8003','8004','8005','8006','8007','8008','8064','8018','8022','8014','8026','8076','8077','8078']
+            },
+            {
+                title: '📊 Energy Totals',
+                ids: ['8030','8031','8062','8063','8032','8033','8084','8085']
+            },
+            {
+                title: '🕐 Time-of-use',
+                ids: ['8034','8035','8036','8037','8038','8039','8040','8041','8042','8043','8044','8045','8058','8059','8060','8061']
+            },
+        ];
 
         // ── Computed ──────────────────────────────────────────────────────────
         const statusDotClass = computed(() => ({
@@ -196,10 +415,125 @@ createApp({
             }
         }
 
+        async function fetchEss() {
+            essLoading.value = true;
+            essError.value   = '';
+            try {
+                const res  = await fetch(`${BASE}/api/ess`);
+                const text = await res.text();
+                let data;
+                try { data = JSON.parse(text); } catch (_) {
+                    essError.value    = 'Server returned non-JSON response';
+                    essResponse.value = text.slice(0, 2000);
+                    return;
+                }
+                essResponse.value = JSON.stringify(data, null, 2);
+                essCurl.value     = data._curl ?? '';
+                if (!res.ok) {
+                    essError.value = data?.error ?? `HTTP ${res.status}`;
+                    return;
+                }
+                if (data.result_code !== '1' && data.result_code !== 1) {
+                    essError.value = data.result_msg ?? `API error (code ${data.result_code})`;
+                    return;
+                }
+                const devicePoint = data?.result_data?.device_point_list?.[0]?.device_point ?? null;
+                if (!devicePoint) {
+                    essError.value = 'No device point data in response';
+                    return;
+                }
+                const pointMap = {};
+                for (const [key, val] of Object.entries(devicePoint)) {
+                    if (/^p\d+$/.test(key)) pointMap[key.slice(1)] = String(val);
+                }
+                essStatus.value = decodeOperatingStatus(pointMap['13146']);
+                const PERCENT_IDS = new Set(['13141','13142','13172','13144']);
+                essMetrics.value = ESS_GROUPS.map(group => ({
+                    title: group.title,
+                    items: group.ids
+                        .filter(id => ESS_POINTS[id] && pointMap[id] !== undefined && pointMap[id] !== '')
+                        .map(id => {
+                            const { label, unit } = ESS_POINTS[id];
+                            let raw = pointMap[id];
+                            let value;
+                            if (id === '13146') {
+                                value = decodeOperatingStatus(raw);
+                            } else if (PERCENT_IDS.has(id)) {
+                                value = `${Math.round(parseFloat(raw) * 100)} %`;
+                            } else if (unit) {
+                                value = `${raw} ${unit}`;
+                            } else {
+                                value = String(raw);
+                            }
+                            return { label, value };
+                        })
+                })).filter(g => g.items.length > 0);
+                essTimestamp.value = new Date().toLocaleTimeString();
+            } catch (err) {
+                essError.value    = err.message;
+                essResponse.value = JSON.stringify({ error: err.message }, null, 2);
+            } finally {
+                essLoading.value = false;
+            }
+        }
+
+        async function fetchMeter() {
+            meterLoading.value = true;
+            meterError.value   = '';
+            try {
+                const res  = await fetch(`${BASE}/api/meter`);
+                const text = await res.text();
+                let data;
+                try { data = JSON.parse(text); } catch (_) {
+                    meterError.value    = 'Server returned non-JSON response';
+                    meterResponse.value = text.slice(0, 2000);
+                    return;
+                }
+                meterResponse.value = JSON.stringify(data, null, 2);
+                meterCurl.value     = data._curl ?? '';
+                if (!res.ok) {
+                    meterError.value = data?.error ?? `HTTP ${res.status}`;
+                    return;
+                }
+                if (data.result_code !== '1' && data.result_code !== 1) {
+                    meterError.value = data.result_msg ?? `API error (code ${data.result_code})`;
+                    return;
+                }
+                const devicePoint = data?.result_data?.device_point_list?.[0]?.device_point ?? null;
+                if (!devicePoint) {
+                    meterError.value = 'No device point data in response';
+                    return;
+                }
+                // Build pointMap: "8000" → value
+                const pointMap = {};
+                for (const [key, val] of Object.entries(devicePoint)) {
+                    if (/^p\d+$/.test(key)) pointMap[key.slice(1)] = String(val);
+                }
+                meterMetrics.value = METER_GROUPS.map(group => ({
+                    title: group.title,
+                    items: group.ids
+                        .filter(id => METER_POINTS[id] && pointMap[id] !== undefined && pointMap[id] !== '')
+                        .map(id => {
+                            const { label, unit } = METER_POINTS[id];
+                            const value = unit ? `${pointMap[id]} ${unit}` : String(pointMap[id]);
+                            return { label, value };
+                        })
+                })).filter(g => g.items.length > 0);
+                meterTimestamp.value = new Date().toLocaleTimeString();
+            } catch (err) {
+                meterError.value    = err.message;
+                meterResponse.value = JSON.stringify({ error: err.message }, null, 2);
+            } finally {
+                meterLoading.value = false;
+            }
+        }
+
         async function refresh() {
             await checkStatus();
             await fetchStations();
             await fetchDevices();
+            await fetchEss();
+            await fetchMeter();
         }
 
         // ── Init + polling ────────────────────────────────────────────────────
@@ -214,10 +548,12 @@ createApp({
             statusDotClass, statusLabel,
             stations, stationsLoading, stationError, stationTimestamp, stationResponse,
             devices, devicesLoading, devicesError, devicesTimestamp, devicesResponse,
+            essMetrics, essLoading, essError, essTimestamp, essResponse, essCurl, essStatus,
+            meterMetrics, meterLoading, meterError, meterTimestamp, meterResponse, meterCurl,
             loginResponse, loginTimestamp,
             stationMetrics,
             deviceFields, faultClass, faultStatus,
-            fetchStations, fetchDevices, refresh
+            fetchStations, fetchDevices, fetchEss, fetchMeter, refresh
         };
     }
 }).mount('#app');

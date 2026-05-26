@@ -364,6 +364,15 @@ main {
     margin: 0;
 }
 
+/* curl preview block — distinct orange tint */
+.curl-block {
+    background: rgba(255, 100, 0, 0.07) !important;
+    color: var(--neon-bright) !important;
+    border-left: 3px solid var(--neon);
+    margin-bottom: 4px !important;
+    max-height: 200px !important;
+}
+
 /* ── Skeleton loading ── */
 @keyframes shimmer {
     0%   { background-position: -600px 0; }
@@ -510,4 +519,84 @@ main {
 .field-val {
     color: var(--text);
     word-break: break-all;
+}
+
+/* ── Battery tab ── */
+.battery-status-banner {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    background: var(--neon-dim);
+    border: 1px solid var(--border-glow);
+    border-radius: 8px;
+    padding: 0.6rem 1rem;
+    margin-bottom: 1.2rem;
+    flex-wrap: wrap;
+}
+.bsb-label {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+.bsb-value {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--neon-bright);
+}
+
+.battery-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 1rem;
+}
+
+.battery-group {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem 1.1rem;
+    transition: border-color 0.2s;
+}
+.battery-group:hover {
+    border-color: var(--neon);
+}
+.battery-group-title {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--neon-bright);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-bottom: 0.75rem;
+    padding-bottom: 0.45rem;
+    border-bottom: 1px solid var(--border);
+}
+
+.battery-metrics {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+.battery-metric {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem;
+    padding: 0.2rem 0;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+}
+.battery-metric:last-child {
+    border-bottom: none;
+}
+.bm-label {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    flex: 1;
+}
+.bm-value {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text);
+    text-align: right;
+    white-space: nowrap;
 }

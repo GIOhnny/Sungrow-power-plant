@@ -28,6 +28,65 @@ let _psId = null;
 // ── ps_key cache: Map<device_sn, ps_key> ─────────────────────────────────────
 const _psKeyMap = new Map();
 
+// ── Device cache: Map<ps_key, { psKey, deviceType }> ─────────────────────────
+// Keyed by ps_key (not device_sn) so meter devices with device_sn=null are included.
+// ps_key format: {ps_id}_{device_type}_{channel}_{index}  e.g. "5924792_7_1_1"
+const _deviceCache = new Map();
+
+// Extract device_type from ps_key string (segment 1, 0-indexed)
+function deviceTypeFromPsKey(psKey) {
+    if (!psKey) return null;
+    const parts = String(psKey).split('_');
+    return parts.length >= 2 ? Number(parts[1]) : null;
+}
+
+// Helper — populate _deviceCache from a device page list
+function cacheDevices(devList) {
+    for (const dev of devList) {
+        if (!dev.ps_key) continue;
+        // Prefer device_type field; fall back to parsing ps_key
+        const deviceType = dev.device_type != null
+            ? Number(dev.device_type)
+            : deviceTypeFromPsKey(dev.ps_key);
+        if (deviceType == null) continue;
+
+        _deviceCache.set(String(dev.ps_key), { psKey: dev.ps_key, deviceType });
+
+        // Also keep flat ps_key map (keyed by device_sn where available)
+        if (dev.device_sn) _psKeyMap.set(String(dev.device_sn), dev.ps_key);
+    }
+    if (devList.length > 0) {
+        console.log(`[INFO] Cached ${_deviceCache.size} device(s):`,
+            [..._deviceCache.values()].map(d => `${d.psKey}(type ${d.deviceType})`).join(', '));
+    }
+}
+
+// Find the first cached device matching a given device_type
+function getDeviceByType(deviceType) {
+    for (const entry of _deviceCache.values()) {
+        if (entry.deviceType === Number(deviceType)) return entry;
+    }
+    return null;
+}
+
+// ── Build a curl string for getDeviceRealTimeData (for debug logging) ─────────
+function buildCurl(secretKey, appKey, token, deviceType, pointIds, psKeyList) {
+    const body = JSON.stringify({
+        appkey:        appKey,
+        token,
+        device_type:   deviceType,
+        point_id_list: pointIds,
+        ps_key_list:   psKeyList,
+        curPage:       1,
+        size:          10
+    }, null, 2);
+    return `curl --location '${BASE_URL}/getDeviceRealTimeData' \\\n` +
+           `--header 'x-access-key: ${secretKey}' \\\n` +
+           `--header 'sys_code: ${SYS_CODE}' \\\n` +
+           `--header 'Content-Type: application/json;charset=UTF-8' \\\n` +
+           `--data '${body}'`;
+}
+
 // ── Translation cache + helper (zh-CN → en via Google Translate free endpoint) ─
 const _translationCache = new Map();
 
@@ -290,16 +349,9 @@ router.get('/devices', async (req, res) => {
         );
         if (data._authError) return res.status(401).json({ error: 'Not authenticated' });
 
-        // Cache ps_key for each device keyed by device_sn
+        // Cache ps_key + device_type for all devices
         const devList = data?.result_data?.pageList ?? [];
-        for (const dev of devList) {
-            if (dev.device_sn && dev.ps_key) {
-                _psKeyMap.set(String(dev.device_sn), dev.ps_key);
-            }
-        }
-        if (devList.length > 0) {
-            console.log(`[INFO] Cached ps_key for ${_psKeyMap.size} device(s)`);
-        }
+        cacheDevices(devList);
 
         // Translate type_name and factory_name from Chinese to English
         const translatedList = await translateDevices(devList);
@@ -314,6 +366,134 @@ router.get('/devices', async (req, res) => {
         return res.json(responseData);
     } catch (err) {
         console.error('[ERROR] /api/devices crashed:', err);
+        return res.status(500).json({ error: err.message, stack: err.stack });
+    }
+});
+
+// GET /api/ess  — real-time data for the Energy Storage System (device_type 14)
+router.get('/ess', async (req, res) => {
+    try {
+        const creds = getCreds();
+
+        // Ensure device cache is populated
+        if (_deviceCache.size === 0) {
+            console.log('[INFO] Device cache empty — fetching devices first…');
+            if (!_psId) {
+                const stationsData = await sungrowPostWithRetry('/getPowerStationList',
+                    (tok) => ({ appkey: creds.appKey, token: tok, curPage: 1, size: 10 }),
+                    creds.secretKey
+                );
+                if (stationsData._authError) return res.status(401).json({ error: 'Not authenticated' });
+                const list = stationsData?.result_data?.pageList ?? [];
+                if (list.length === 0) return res.status(404).json({ error: 'No power stations found' });
+                _psId = String(list[0].ps_id);
+            }
+            const devData = await sungrowPostWithRetry('/getDeviceList',
+                (tok) => ({ appkey: creds.appKey, token: tok, ps_id: _psId, curPage: 1, size: 50 }),
+                creds.secretKey
+            );
+            if (devData._authError) return res.status(401).json({ error: 'Not authenticated' });
+            cacheDevices(devData?.result_data?.pageList ?? []);
+        }
+
+        // device_type 14 = Energy Storage System
+        const essDevice = getDeviceByType(14);
+        if (!essDevice) {
+            return res.status(404).json({ error: 'No Energy Storage System device (type 14) found in device list' });
+        }
+
+        const POINT_IDS_ESS = [
+            '13003','13002','13126','13125','13007','13008','18068','13173','18065',
+            '13172','13175','13174','13130','13012','13011','13176','18062','13157',
+            '13112','13035','13116','13119','13160','13162','13161','13163','13001',
+            '13122','13121','13146','13148','13147','13106','13029','13105','13149',
+            '13028','13150','13034','13199','13013','13134','13137','13139','13018',
+            '13138','13019','13140','13142','13141','13188','13144','13187','13143','18095'
+        ];
+
+        const curl = buildCurl(creds.secretKey, creds.appKey, '***', essDevice.deviceType, POINT_IDS_ESS, [essDevice.psKey]);
+        console.log('[INFO] ESS curl:\n' + curl);
+
+        const data = await sungrowPostWithRetry('/getDeviceRealTimeData',
+            (tok) => ({
+                appkey:        creds.appKey,
+                token:         tok,
+                device_type:   essDevice.deviceType,
+                point_id_list: POINT_IDS_ESS,
+                ps_key_list:   [essDevice.psKey],
+                curPage:       1,
+                size:          10
+            }),
+            creds.secretKey
+        );
+        if (data._authError) return res.status(401).json({ error: 'Not authenticated' });
+
+        return res.json({ ...data, _curl: curl });
+    } catch (err) {
+        console.error('[ERROR] /api/ess crashed:', err);
+        return res.status(500).json({ error: err.message, stack: err.stack });
+    }
+});
+
+// GET /api/meter  — real-time data for the Meter (device_type 7)
+router.get('/meter', async (req, res) => {
+    try {
+        const creds = getCreds();
+
+        // Ensure device cache is populated
+        if (_deviceCache.size === 0) {
+            console.log('[INFO] Device cache empty — fetching devices first…');
+            if (!_psId) {
+                const stationsData = await sungrowPostWithRetry('/getPowerStationList',
+                    (tok) => ({ appkey: creds.appKey, token: tok, curPage: 1, size: 10 }),
+                    creds.secretKey
+                );
+                if (stationsData._authError) return res.status(401).json({ error: 'Not authenticated' });
+                const list = stationsData?.result_data?.pageList ?? [];
+                if (list.length === 0) return res.status(404).json({ error: 'No power stations found' });
+                _psId = String(list[0].ps_id);
+            }
+            const devData = await sungrowPostWithRetry('/getDeviceList',
+                (tok) => ({ appkey: creds.appKey, token: tok, ps_id: _psId, curPage: 1, size: 50 }),
+                creds.secretKey
+            );
+            if (devData._authError) return res.status(401).json({ error: 'Not authenticated' });
+            cacheDevices(devData?.result_data?.pageList ?? []);
+        }
+
+        // device_type 7 = Meter
+        const meterDevice = getDeviceByType(7);
+        if (!meterDevice) {
+            return res.status(404).json({ error: 'No Meter device (type 7) found in device list' });
+        }
+
+        const POINT_IDS_METER = [
+            '8030','8031','8062','8063','8032','8033','8034','8035','8038','8039',
+            '8042','8043','8058','8059','8036','8037','8040','8041','8044','8045',
+            '8060','8061','8000','8001','8002','8003','8004','8005','8006','8007',
+            '8008','8064','8018','8022','8014','8026','8076','8077','8078','8084','8085'
+        ];
+
+        const curl = buildCurl(creds.secretKey, creds.appKey, '***', meterDevice.deviceType, POINT_IDS_METER, [meterDevice.psKey]);
+        console.log('[INFO] Meter curl:\n' + curl);
+
+        const data = await sungrowPostWithRetry('/getDeviceRealTimeData',
+            (tok) => ({
+                appkey:        creds.appKey,
+                token:         tok,
+                device_type:   meterDevice.deviceType,
+                point_id_list: POINT_IDS_METER,
+                ps_key_list:   [meterDevice.psKey],
+                curPage:       1,
+                size:          10
+            }),
+            creds.secretKey
+        );
+        if (data._authError) return res.status(401).json({ error: 'Not authenticated' });
+
+        return res.json({ ...data, _curl: curl });
+    } catch (err) {
+        console.error('[ERROR] /api/meter crashed:', err);
         return res.status(500).json({ error: err.message, stack: err.stack });
     }
 });
