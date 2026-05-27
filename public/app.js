@@ -318,7 +318,10 @@ createApp({
             const num = parseFloat(raw);
             if (!isNaN(num) && Math.abs(num) > 100 && (unit === 'Wh' || unit === 'varh')) {
                 const kUnit = unit === 'Wh' ? 'kWh' : 'kvarh';
-                return `${(num / 1000).toFixed(3)} ${kUnit}`;
+                const kVal = num / 1000;
+                const twoDecStr = kVal.toFixed(2);
+                const formatted = twoDecStr.endsWith('0') ? kVal.toFixed(1) : twoDecStr;
+                return `${formatted} ${kUnit}`;
             }
             return `${raw} ${unit}`;
         }
