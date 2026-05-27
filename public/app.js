@@ -313,6 +313,16 @@ createApp({
             return rows;
         }
 
+        // Format Wh/varh values as kWh/kvarh when value > 100
+        function formatEnergy(raw, unit) {
+            const num = parseFloat(raw);
+            if (!isNaN(num) && Math.abs(num) > 100 && (unit === 'Wh' || unit === 'varh')) {
+                const kUnit = unit === 'Wh' ? 'kWh' : 'kvarh';
+                return `${(num / 1000).toFixed(3)} ${kUnit}`;
+            }
+            return `${raw} ${unit}`;
+        }
+
         // Badge colour for fault status
         function faultClass(val) {
             return val === 1 ? 'badge-fault' : val === 2 ? 'badge-warn' : 'badge-ok';
@@ -461,7 +471,7 @@ createApp({
                             } else if (PERCENT_IDS.has(id)) {
                                 value = `${Math.round(parseFloat(raw) * 100)} %`;
                             } else if (unit) {
-                                value = `${raw} ${unit}`;
+                                value = formatEnergy(raw, unit);
                             } else {
                                 value = String(raw);
                             }
@@ -515,7 +525,7 @@ createApp({
                         .filter(id => METER_POINTS[id] && pointMap[id] !== undefined && pointMap[id] !== '')
                         .map(id => {
                             const { label, unit } = METER_POINTS[id];
-                            const value = unit ? `${pointMap[id]} ${unit}` : String(pointMap[id]);
+                            const value = unit ? formatEnergy(pointMap[id], unit) : String(pointMap[id]);
                             return { label, value };
                         })
                 })).filter(g => g.items.length > 0);
