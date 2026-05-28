@@ -3,8 +3,8 @@ pipeline {
 
     environment {
         REMOTE_DIR    = '/root/addons/Sungrow-power-plant'
-        HA_SERVER     = "${env.HomeAssistantServer}"
-        HA_SSH_CRED   = "${env.HomeAssistantSSH}"
+        HA_SERVER     = credentials('HomeAssistantServer')
+        HA_SSH_CRED   = credentials('HomeAssistantSSH')
     }
 
     stages {
