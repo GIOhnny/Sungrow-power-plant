@@ -3,16 +3,18 @@ pipeline {
 
     environment {
         REMOTE_DIR = '/root/addons/Sungrow-power-plant'
-        HA_SERVER  = "${env.HomeAssistantServer}"
     }
 
     stages {
         stage('Verify Credentials') {
             steps {
-                echo "================================================================"
-                echo " 🔍 VERIFY CREDENTIALS"
-                echo "================================================================"
-                echo " HA_SERVER : ${env.HA_SERVER}"
+                script {
+                    def haServer = env.HomeAssistantServer
+                    echo "================================================================"
+                    echo " 🔍 VERIFY CREDENTIALS"
+                    echo "================================================================"
+                    echo " HA_SERVER : ${haServer}"
+                }
                 withCredentials([usernamePassword(
                     credentialsId: 'HomeAssistantSSH',
                     usernameVariable: 'HA_USER',
@@ -42,49 +44,53 @@ pipeline {
 
         stage('Deploy to Home Assistant') {
             steps {
-                echo "================================================================"
-                echo " 🚀 DEPLOY TO HOME ASSISTANT"
-                echo " Target  : ${env.HA_SERVER}"
-                echo " Remote  : ${env.REMOTE_DIR}"
-                echo "================================================================"
-                withCredentials([usernamePassword(
-                    credentialsId: 'HomeAssistantSSH',
-                    usernameVariable: 'HA_USER',
-                    passwordVariable: 'HA_PASS'
-                )]) {
-                    sh """
-                        SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
-                        SSHPASS=\$HA_PASS
+                script {
+                    def haServer = env.HomeAssistantServer
+                    echo "================================================================"
+                    echo " 🚀 DEPLOY TO HOME ASSISTANT"
+                    echo " Target  : ${haServer}"
+                    echo " Remote  : ${env.REMOTE_DIR}"
+                    echo "================================================================"
+                    withCredentials([usernamePassword(
+                        credentialsId: 'HomeAssistantSSH',
+                        usernameVariable: 'HA_USER',
+                        passwordVariable: 'HA_PASS'
+                    )]) {
+                        sh """
+                            SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+                            SSHPASS=\$HA_PASS
+                            HA_SERVER="${haServer}"
 
-                        echo "[INFO] Creating remote directories..."
-                        sshpass -e ssh \$SSH_OPTS \$HA_USER@${env.HA_SERVER} \\
-                            "mkdir -p ${env.REMOTE_DIR}/server/routes ${env.REMOTE_DIR}/public"
-                        echo "[OK]   Remote directories ready."
+                            echo "[INFO] Creating remote directories..."
+                            sshpass -e ssh \$SSH_OPTS \$HA_USER@\$HA_SERVER \\
+                                "mkdir -p ${env.REMOTE_DIR}/server/routes ${env.REMOTE_DIR}/public"
+                            echo "[OK]   Remote directories ready."
 
-                        echo "[INFO] Copying root project files..."
-                        for FILE in Dockerfile config.yaml build.yaml run.sh apparmor.txt icon.png logo.png; do
-                            echo "  -> \$FILE"
-                            sshpass -e scp \$SSH_OPTS "\$FILE" \$HA_USER@${env.HA_SERVER}:${env.REMOTE_DIR}/\$FILE
-                        done
-                        echo "[OK]   Root files copied."
+                            echo "[INFO] Copying root project files..."
+                            for FILE in Dockerfile config.yaml build.yaml run.sh apparmor.txt icon.png logo.png; do
+                                echo "  -> \$FILE"
+                                sshpass -e scp \$SSH_OPTS "\$FILE" \$HA_USER@\$HA_SERVER:${env.REMOTE_DIR}/\$FILE
+                            done
+                            echo "[OK]   Root files copied."
 
-                        echo "[INFO] Copying server/ folder..."
-                        sshpass -e scp \$SSH_OPTS -r server/ \$HA_USER@${env.HA_SERVER}:${env.REMOTE_DIR}/
-                        echo "[OK]   server/ copied."
+                            echo "[INFO] Copying server/ folder..."
+                            sshpass -e scp \$SSH_OPTS -r server/ \$HA_USER@\$HA_SERVER:${env.REMOTE_DIR}/
+                            echo "[OK]   server/ copied."
 
-                        echo "[INFO] Copying public/ folder..."
-                        sshpass -e scp \$SSH_OPTS -r public/ \$HA_USER@${env.HA_SERVER}:${env.REMOTE_DIR}/
-                        echo "[OK]   public/ copied."
+                            echo "[INFO] Copying public/ folder..."
+                            sshpass -e scp \$SSH_OPTS -r public/ \$HA_USER@\$HA_SERVER:${env.REMOTE_DIR}/
+                            echo "[OK]   public/ copied."
 
-                        echo "[INFO] Fixing line endings and permissions..."
-                        sshpass -e ssh \$SSH_OPTS \$HA_USER@${env.HA_SERVER} \\
-                            "find ${env.REMOTE_DIR} -type f \\( -name '*.sh' -o -name '*.js' -o -name '*.json' -o -name '*.yaml' -o -name '*.css' -o -name '*.html' \\) -exec sed -i 's/\\r//' {} +"
-                        sshpass -e ssh \$SSH_OPTS \$HA_USER@${env.HA_SERVER} \\
-                            "chmod +x ${env.REMOTE_DIR}/run.sh"
-                        echo "[OK]   Line endings fixed, run.sh is executable."
+                            echo "[INFO] Fixing line endings and permissions..."
+                            sshpass -e ssh \$SSH_OPTS \$HA_USER@\$HA_SERVER \\
+                                "find ${env.REMOTE_DIR} -type f \\( -name '*.sh' -o -name '*.js' -o -name '*.json' -o -name '*.yaml' -o -name '*.css' -o -name '*.html' \\) -exec sed -i 's/\\r//' {} +"
+                            sshpass -e ssh \$SSH_OPTS \$HA_USER@\$HA_SERVER \\
+                                "chmod +x ${env.REMOTE_DIR}/run.sh"
+                            echo "[OK]   Line endings fixed, run.sh is executable."
 
-                        echo "[INFO] Deployment complete."
-                    """
+                            echo "[INFO] Deployment complete."
+                        """
+                    }
                 }
                 echo "✅ Deploy stage complete."
             }
@@ -92,24 +98,28 @@ pipeline {
 
         stage('Reload Add-on in Home Assistant') {
             steps {
-                echo "================================================================"
-                echo " 🔄 RELOAD ADD-ON"
-                echo " Add-on  : local_sungrow_power_plant"
-                echo "================================================================"
-                withCredentials([usernamePassword(
-                    credentialsId: 'HomeAssistantSSH',
-                    usernameVariable: 'HA_USER',
-                    passwordVariable: 'HA_PASS'
-                )]) {
-                    sh """
-                        SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
-                        SSHPASS=\$HA_PASS
+                script {
+                    def haServer = env.HomeAssistantServer
+                    echo "================================================================"
+                    echo " 🔄 RELOAD ADD-ON"
+                    echo " Add-on  : local_sungrow_power_plant"
+                    echo "================================================================"
+                    withCredentials([usernamePassword(
+                        credentialsId: 'HomeAssistantSSH',
+                        usernameVariable: 'HA_USER',
+                        passwordVariable: 'HA_PASS'
+                    )]) {
+                        sh """
+                            SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+                            SSHPASS=\$HA_PASS
+                            HA_SERVER="${haServer}"
 
-                        echo "[INFO] Restarting Sungrow add-on via ha CLI..."
-                        sshpass -e ssh \$SSH_OPTS \$HA_USER@${env.HA_SERVER} \\
-                            "ha addons restart local_sungrow_power_plant || true"
-                        echo "[OK]   Restart command sent."
-                    """
+                            echo "[INFO] Restarting Sungrow add-on via ha CLI..."
+                            sshpass -e ssh \$SSH_OPTS \$HA_USER@\$HA_SERVER \\
+                                "ha addons restart local_sungrow_power_plant || true"
+                            echo "[OK]   Restart command sent."
+                        """
+                    }
                 }
                 echo "✅ Add-on reload complete."
             }
