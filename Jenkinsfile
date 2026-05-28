@@ -5,10 +5,23 @@ pipeline {
         REMOTE_DIR = '/root/addons/Sungrow-power-plant'
     }
 
+    triggers {
+        githubPush()
+    }
+
     stages {
         stage('Checkout') {
             steps {
-                checkout scm
+                withCredentials([string(credentialsId: 'Sungrow-power-plant-github-webhook', variable: 'GITHUB_TOKEN')]) {
+                    checkout([
+                        $class: 'GitSCM',
+                        branches: [[name: '*/main']],
+                        userRemoteConfigs: [[
+                            url: 'https://github.com/GIOhnny/Sungrow-power-plant.git',
+                            credentialsId: 'Sungrow-power-plant-github-webhook'
+                        ]]
+                    ])
+                }
             }
         }
 
