@@ -316,12 +316,21 @@ createApp({
         // Format Wh/varh values as kWh/kvarh when value > 100
         function formatEnergy(raw, unit) {
             const num = parseFloat(raw);
-            if (!isNaN(num) && Math.abs(num) > 100 && (unit === 'Wh' || unit === 'varh')) {
-                const kUnit = unit === 'Wh' ? 'kWh' : 'kvarh';
-                const kVal = num / 1000;
-                const twoDecStr = kVal.toFixed(2);
-                const formatted = twoDecStr.endsWith('0') ? kVal.toFixed(1) : twoDecStr;
-                return `${formatted} ${kUnit}`;
+            if (!isNaN(num) && (unit === 'Wh' || unit === 'varh' || unit === 'kWh' || unit === 'kvarh')) {
+                // Normalise everything to Wh / varh first
+                const isVar  = unit === 'varh' || unit === 'kvarh';
+                const wh     = (unit === 'kWh' || unit === 'kvarh') ? num * 1000 : num;
+                const absWh  = Math.abs(wh);
+
+                if (absWh > 1_000_000) {
+                    // > 1 000 000 Wh → MWh
+                    const mUnit = isVar ? 'Mvarh' : 'MWh';
+                    return `${(wh / 1_000_000).toFixed(2)} ${mUnit}`;
+                } else if (absWh > 100) {
+                    // > 100 Wh → kWh
+                    const kUnit = isVar ? 'kvarh' : 'kWh';
+                    return `${(wh / 1000).toFixed(2)} ${kUnit}`;
+                }
             }
             return `${raw} ${unit}`;
         }
