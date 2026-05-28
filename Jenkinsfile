@@ -52,7 +52,7 @@ pipeline {
                         echo "================================================================"
 
                         SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
-                        SSHPASS=\$HA_PASS
+                        export SSHPASS=\$HA_PASS
 
                         # Install sshpass if missing
                         if ! command -v sshpass &>/dev/null; then
@@ -108,7 +108,7 @@ pipeline {
                         echo "================================================================"
 
                         SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
-                        SSHPASS=\$HA_PASS
+                        export SSHPASS=\$HA_PASS
 
                         echo "[INFO] Restarting Sungrow add-on via ha CLI..."
                         sshpass -e ssh \$SSH_OPTS \$HA_USER@\$HA_SERVER \
