@@ -221,6 +221,39 @@
                         </div>
                     </div>
 
+                    <!-- Communication Module tab -->
+                    <div class="tab-panel" id="tab-commmodule" v-else-if="activeTab === 'commmodule'" key="commmodule">
+                        <div class="panel-toolbar">
+                            <span class="panel-meta" v-if="commTimestamp">Last updated: {{ commTimestamp }}</span>
+                            <button class="btn-refresh" @click="fetchCommModule" :disabled="commLoading">
+                                <span v-if="commLoading">⏳ Loading…</span>
+                                <span v-else>⟳ Refresh</span>
+                            </button>
+                        </div>
+                        <div v-if="commLoading" class="battery-group battery-group--single skeleton">
+                            <div class="skeleton-line wide"></div>
+                            <div class="battery-metrics">
+                                <div class="battery-metric skeleton" v-for="m in 3" :key="m">
+                                    <div class="skeleton-line medium"></div>
+                                    <div class="skeleton-line short"></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div v-else-if="commError" class="placeholder error">⚠️ {{ commError }}</div>
+                        <div v-else-if="commMetrics.length === 0" class="placeholder">No Communication Module data found.</div>
+                        <div v-else class="battery-grid">
+                            <div class="battery-group battery-group--single">
+                                <div class="battery-group-title">📡 Communication Module</div>
+                                <div class="battery-metrics">
+                                    <div class="battery-metric" v-for="item in commMetrics" :key="item.label">
+                                        <span class="bm-label">{{ item.label }}</span>
+                                        <span class="bm-value">{{ item.value }}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- Meter tab -->
                     <div class="tab-panel" id="tab-meter" v-else-if="activeTab === 'meter'" key="meter">
                         <div class="panel-toolbar">
@@ -294,6 +327,14 @@
                                 </div>
                                 <pre v-if="essCurl" class="curl-block">{{ essCurl }}</pre>
                                 <pre>{{ essResponse || 'No API call made yet.' }}</pre>
+                            </section>
+                            <section class="response-section">
+                                <div class="response-header">
+                                    <span class="response-title">Communication Module API Response</span>
+                                    <span class="response-meta">{{ commTimestamp }}</span>
+                                </div>
+                                <pre v-if="commCurl" class="curl-block">{{ commCurl }}</pre>
+                                <pre>{{ commResponse || 'No API call made yet.' }}</pre>
                             </section>
                             <section class="response-section">
                                 <div class="response-header">

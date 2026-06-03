@@ -12,6 +12,7 @@ createApp({
             { id: 'devices',       label: '🔌 Device List'          },
             { id: 'battery',       label: '🔋 Battery'              },
             { id: 'ess',           label: '🏭 Energy Storage System' },
+            { id: 'commmodule',    label: '📡 Communication Module'  },
             { id: 'meter',         label: '🔢 Meter'                 },
             { id: 'debug',         label: '🛠 Debug'                 }
         ];
@@ -240,6 +241,21 @@ createApp({
             const num = Number(val);
             return OPERATING_STATUS_MAP[num] ?? `Code ${val}`;
         }
+
+        // ── Communication Module (device_type 22) state ───────────────────────
+        const commMetrics   = ref([]);
+        const commLoading   = ref(false);
+        const commError     = ref('');
+        const commTimestamp = ref('');
+        const commResponse  = ref('');
+        const commCurl      = ref('');
+
+        const COMM_POINTS = {
+            '23001': { label: 'Wireless Signal Strength', unit: ''   },
+            '23014': { label: 'WLAN Signal Strength',     unit: 'dB' },
+            '23008': { label: 'Card ID',                  unit: ''   },
+        };
+        const COMM_POINT_IDS = ['23001', '23014', '23008'];
 
         // ── Meter state & constants ───────────────────────────────────────────
         const meterMetrics   = ref([]);
@@ -622,6 +638,70 @@ createApp({
             }
         }
 
+        async function fetchCommModule() {
+            commLoading.value = true;
+            commError.value   = '';
+            try {
+                const res  = await fetch(`${BASE}/api/commmodule`);
+                const text = await res.text();
+                let data;
+                try { data = JSON.parse(text); } catch (_) {
+                    commError.value    = 'Server returned non-JSON response';
+                    commResponse.value = text.slice(0, 2000);
+                    return;
+                }
+                commResponse.value = JSON.stringify(data, null, 2);
+                commCurl.value     = data._curl ?? '';
+                if (!res.ok) {
+                    commError.value = data?.error ?? `HTTP ${res.status}`;
+                    return;
+                }
+                if (data.result_code !== '1' && data.result_code !== 1) {
+                    commError.value = data.result_msg ?? `API error (code ${data.result_code})`;
+                    return;
+                }
+                const deviceItem  = data?.result_data?.device_point_list?.[0] ?? null;
+                const devicePoint = deviceItem?.device_point ?? null;
+                if (!devicePoint) {
+                    commError.value = 'No device point data in response';
+                    return;
+                }
+                const pointMap = {};
+                for (const [key, val] of Object.entries(devicePoint)) {
+                    if (/^p\d+$/.test(key)) pointMap[key.slice(1)] = String(val);
+                }
+                const metrics = [];
+                // Add device metadata fields
+                const meta = [
+                    { key: 'device_name',          label: 'Device Name'      },
+                    { key: 'device_sn',             label: 'Device SN'        },
+                    { key: 'communication_dev_sn',  label: 'Communication SN' },
+                    { key: 'ps_key',                label: 'ps_key'           },
+                    { key: 'uuid',                  label: 'UUID'             },
+                    { key: 'device_time',           label: 'Device Time'      },
+                ];
+                for (const { key, label } of meta) {
+                    if (devicePoint[key] != null && devicePoint[key] !== '') {
+                        metrics.push({ label, value: String(devicePoint[key]) });
+                    }
+                }
+                // Add measured point values
+                COMM_POINT_IDS
+                    .filter(id => COMM_POINTS[id] && pointMap[id] !== undefined && pointMap[id] !== '')
+                    .forEach(id => {
+                        const { label, unit } = COMM_POINTS[id];
+                        metrics.push({ label, value: unit ? `${pointMap[id]} ${unit}` : String(pointMap[id]) });
+                    });
+                commMetrics.value = metrics;
+                commTimestamp.value = new Date().toLocaleTimeString();
+            } catch (err) {
+                commError.value    = err.message;
+                commResponse.value = JSON.stringify({ error: err.message }, null, 2);
+            } finally {
+                commLoading.value = false;
+            }
+        }
+
         async function fetchMeter() {
             meterLoading.value = true;
             meterError.value   = '';
@@ -679,6 +759,7 @@ createApp({
             await fetchDevices();
             await fetchBattery();
             await fetchEss();
+            await fetchCommModule();
             await fetchMeter();
         }
 
@@ -696,11 +777,12 @@ createApp({
             devices, devicesLoading, devicesError, devicesTimestamp, devicesResponse,
             battMetrics, battLoading, battError, battTimestamp, battResponse, battCurl,
             essMetrics, essLoading, essError, essTimestamp, essResponse, essCurl, essStatus,
+            commMetrics, commLoading, commError, commTimestamp, commResponse, commCurl,
             meterMetrics, meterLoading, meterError, meterTimestamp, meterResponse, meterCurl,
             loginResponse, loginTimestamp,
             stationMetrics,
             deviceFields, faultClass, faultStatus,
-            fetchStations, fetchDevices, fetchBattery, fetchEss, fetchMeter, refresh
+            fetchStations, fetchDevices, fetchBattery, fetchEss, fetchCommModule, fetchMeter, refresh
         };
     }
 }).mount('#app');

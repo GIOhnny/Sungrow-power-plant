@@ -579,6 +579,79 @@ router.get('/battery', async (req, res) => {
     }
 });
 
+// GET /api/commmodule  — real-time data for the Communication Module (device_type 22)
+router.get('/commmodule', async (req, res) => {
+    try {
+        const creds = getCreds();
+
+        if (_deviceCache.size === 0) {
+            console.log('[INFO] Device cache empty — fetching devices first…');
+            if (!_psId) {
+                const stationsData = await sungrowPostWithRetry('/getPowerStationList',
+                    (tok) => ({ appkey: creds.appKey, token: tok, curPage: 1, size: 10 }),
+                    creds.secretKey
+                );
+                if (stationsData._authError) return res.status(401).json({ error: 'Not authenticated' });
+                const list = stationsData?.result_data?.pageList ?? [];
+                if (list.length === 0) return res.status(404).json({ error: 'No power stations found' });
+                _psId = String(list[0].ps_id);
+            }
+            const devData = await sungrowPostWithRetry('/getDeviceList',
+                (tok) => ({ appkey: creds.appKey, token: tok, ps_id: _psId, curPage: 1, size: 50 }),
+                creds.secretKey
+            );
+            if (devData._authError) return res.status(401).json({ error: 'Not authenticated' });
+            cacheDevices(devData?.result_data?.pageList ?? []);
+        }
+
+        // device_type 22 = Communication Module
+        const commDevice = getDeviceByType(22);
+        if (!commDevice) {
+            return res.status(404).json({ error: 'No Communication Module device (type 22) found in device list' });
+        }
+
+        const POINT_IDS_COMM = ['23001', '23014', '23008'];
+
+        const curl = buildCurl(creds.secretKey, creds.appKey, '***', commDevice.deviceType, POINT_IDS_COMM, [commDevice.psKey]);
+        console.log('[INFO] CommModule curl:\n' + curl);
+
+        let data = await sungrowPostWithRetry('/getDeviceRealTimeData',
+            (tok) => ({
+                appkey:        creds.appKey,
+                token:         tok,
+                device_type:   commDevice.deviceType,
+                point_id_list: POINT_IDS_COMM,
+                ps_key_list:   [commDevice.psKey],
+                curPage:       1,
+                size:          10
+            }),
+            creds.secretKey
+        );
+        if (data._authError) return res.status(401).json({ error: 'Not authenticated' });
+
+        // Auto-retry once on token-invalid (E00003)
+        if (data?.result_code === 'E00003' || data?.result_msg === 'er_token_login_invalid') {
+            console.warn('[WARN] CommModule: token invalid (E00003) — re-logging in…');
+            await login();
+            if (!_token) return res.status(401).json({ error: 'Re-authentication failed' });
+            data = await sungrowPost('/getDeviceRealTimeData', {
+                appkey:        creds.appKey,
+                token:         _token,
+                device_type:   commDevice.deviceType,
+                point_id_list: POINT_IDS_COMM,
+                ps_key_list:   [commDevice.psKey],
+                curPage:       1,
+                size:          10
+            }, creds.secretKey);
+        }
+
+        return res.json({ ...data, _curl: curl });
+    } catch (err) {
+        console.error('[ERROR] /api/commmodule crashed:', err);
+        return res.status(500).json({ error: err.message, stack: err.stack });
+    }
+});
+
 // GET /api/pskeys  — expose cached ps_key map (device_sn → ps_key)
 router.get('/pskeys', (req, res) => {
     const obj = {};
