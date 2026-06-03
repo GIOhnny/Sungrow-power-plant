@@ -498,6 +498,87 @@ router.get('/meter', async (req, res) => {
     }
 });
 
+// GET /api/battery  — real-time data for the Battery (device_type 43)
+router.get('/battery', async (req, res) => {
+    try {
+        const creds = getCreds();
+
+        // Ensure device cache is populated
+        if (_deviceCache.size === 0) {
+            console.log('[INFO] Device cache empty — fetching devices first…');
+            if (!_psId) {
+                const stationsData = await sungrowPostWithRetry('/getPowerStationList',
+                    (tok) => ({ appkey: creds.appKey, token: tok, curPage: 1, size: 10 }),
+                    creds.secretKey
+                );
+                if (stationsData._authError) return res.status(401).json({ error: 'Not authenticated' });
+                const list = stationsData?.result_data?.pageList ?? [];
+                if (list.length === 0) return res.status(404).json({ error: 'No power stations found' });
+                _psId = String(list[0].ps_id);
+            }
+            const devData = await sungrowPostWithRetry('/getDeviceList',
+                (tok) => ({ appkey: creds.appKey, token: tok, ps_id: _psId, curPage: 1, size: 50 }),
+                creds.secretKey
+            );
+            if (devData._authError) return res.status(401).json({ error: 'Not authenticated' });
+            cacheDevices(devData?.result_data?.pageList ?? []);
+        }
+
+        // device_type 43 = Battery
+        const battDevice = getDeviceByType(43);
+        if (!battDevice) {
+            return res.status(404).json({ error: 'No Battery device (type 43) found in device list' });
+        }
+
+        const POINT_IDS_BATTERY = [
+            '58601','58602','58603','58604','58605','58606','58607','58608',
+            '58609','58610','58611','58612','58613','58614','58615','58616',
+            '58617','58618','58619','58620','58621','58622','58623','58624',
+            '58625','58626','58627','58628','58629','58630','58631','58632',
+            '58633','58635','58636'
+        ];
+
+        const curl = buildCurl(creds.secretKey, creds.appKey, '***', battDevice.deviceType, POINT_IDS_BATTERY, [battDevice.psKey]);
+        console.log('[INFO] Battery curl:\n' + curl);
+
+        const data = await sungrowPostWithRetry('/getDeviceRealTimeData',
+            (tok) => ({
+                appkey:        creds.appKey,
+                token:         tok,
+                device_type:   battDevice.deviceType,
+                point_id_list: POINT_IDS_BATTERY,
+                ps_key_list:   [battDevice.psKey],
+                curPage:       1,
+                size:          10
+            }),
+            creds.secretKey
+        );
+        if (data._authError) return res.status(401).json({ error: 'Not authenticated' });
+
+        // Auto-retry once on token-invalid (E00003)
+        if (data?.result_code === 'E00003' || data?.result_msg === 'er_token_login_invalid') {
+            console.warn('[WARN] Battery: token invalid (E00003) — re-logging in…');
+            await login();
+            if (!_token) return res.status(401).json({ error: 'Re-authentication failed' });
+            const retryData = await sungrowPost('/getDeviceRealTimeData', {
+                appkey:        creds.appKey,
+                token:         _token,
+                device_type:   battDevice.deviceType,
+                point_id_list: POINT_IDS_BATTERY,
+                ps_key_list:   [battDevice.psKey],
+                curPage:       1,
+                size:          10
+            }, creds.secretKey);
+            return res.json({ ...retryData, _curl: curl });
+        }
+
+        return res.json({ ...data, _curl: curl });
+    } catch (err) {
+        console.error('[ERROR] /api/battery crashed:', err);
+        return res.status(500).json({ error: err.message, stack: err.stack });
+    }
+});
+
 // GET /api/pskeys  — expose cached ps_key map (device_sn → ps_key)
 router.get('/pskeys', (req, res) => {
     const obj = {};

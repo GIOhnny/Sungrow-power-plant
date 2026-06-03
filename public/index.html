@@ -141,6 +141,41 @@
                         </div>
                     </div>
 
+                    <!-- Battery tab -->
+                    <div class="tab-panel" id="tab-battery" v-else-if="activeTab === 'battery'" key="battery">
+                        <div class="panel-toolbar">
+                            <span class="panel-meta" v-if="battTimestamp">Last updated: {{ battTimestamp }}</span>
+                            <button class="btn-refresh" @click="fetchBattery" :disabled="battLoading">
+                                <span v-if="battLoading">⏳ Loading…</span>
+                                <span v-else>⟳ Refresh</span>
+                            </button>
+                        </div>
+                        <div v-if="battLoading" class="battery-grid">
+                            <div class="battery-group skeleton" v-for="n in 4" :key="n">
+                                <div class="skeleton-line wide"></div>
+                                <div class="battery-metrics">
+                                    <div class="battery-metric skeleton" v-for="m in 5" :key="m">
+                                        <div class="skeleton-line medium"></div>
+                                        <div class="skeleton-line short"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div v-else-if="battError" class="placeholder error">⚠️ {{ battError }}</div>
+                        <div v-else-if="battMetrics.length === 0" class="placeholder">No Battery data found.</div>
+                        <div v-else class="battery-grid">
+                            <div class="battery-group" v-for="group in battMetrics" :key="group.title">
+                                <div class="battery-group-title">{{ group.title }}</div>
+                                <div class="battery-metrics">
+                                    <div class="battery-metric" v-for="item in group.items" :key="item.label">
+                                        <span class="bm-label">{{ item.label }}</span>
+                                        <span class="bm-value">{{ item.value }}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- Energy Storage System tab -->
                     <div class="tab-panel" id="tab-ess" v-else-if="activeTab === 'ess'" key="ess">
                         <div class="panel-toolbar">
@@ -243,6 +278,14 @@
                                     <span class="response-meta">{{ devicesTimestamp }}</span>
                                 </div>
                                 <pre>{{ devicesResponse || 'No API call made yet.' }}</pre>
+                            </section>
+                            <section class="response-section">
+                                <div class="response-header">
+                                    <span class="response-title">Battery API Response</span>
+                                    <span class="response-meta">{{ battTimestamp }}</span>
+                                </div>
+                                <pre v-if="battCurl" class="curl-block">{{ battCurl }}</pre>
+                                <pre>{{ battResponse || 'No API call made yet.' }}</pre>
                             </section>
                             <section class="response-section">
                                 <div class="response-header">

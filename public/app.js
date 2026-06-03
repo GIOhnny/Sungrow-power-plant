@@ -10,7 +10,8 @@ createApp({
         const tabs = [
             { id: 'power-station', label: '⚡ Power Station'        },
             { id: 'devices',       label: '🔌 Device List'          },
-            { id: 'ess',           label: '🔋 Energy Storage System' },
+            { id: 'battery',       label: '🔋 Battery'              },
+            { id: 'ess',           label: '🏭 Energy Storage System' },
             { id: 'meter',         label: '🔢 Meter'                 },
             { id: 'debug',         label: '🛠 Debug'                 }
         ];
@@ -42,6 +43,81 @@ createApp({
         const essResponse  = ref('');
         const essCurl      = ref('');
         const essStatus    = ref('');
+
+        // ── Battery (device_type 43) state ────────────────────────────────────
+        const battMetrics   = ref([]);
+        const battLoading   = ref(false);
+        const battError     = ref('');
+        const battTimestamp = ref('');
+        const battResponse  = ref('');
+        const battCurl      = ref('');
+
+        const BATTERY_DEVICE_POINTS = {
+            '58601': { label: 'Battery Voltage',                    unit: 'V'  },
+            '58602': { label: 'Battery Current',                    unit: 'A'  },
+            '58603': { label: 'Battery Temperature',                unit: '℃' },
+            '58604': { label: 'Battery Level (SOC)',                unit: '%'  },
+            '58605': { label: 'Battery Health (SOH)',               unit: '%'  },
+            '58606': { label: 'Total Battery Charging Energy',      unit: 'Wh' },
+            '58607': { label: 'Total Battery Discharging Energy',   unit: 'Wh' },
+            '58608': { label: 'Battery Operation Status',           unit: ''   },
+            '58609': { label: 'Standard Health Status',             unit: ''   },
+            '58610': { label: 'Max. Voltage of Cell',               unit: 'mV' },
+            '58611': { label: 'Position of Max-Voltage Cell',       unit: ''   },
+            '58612': { label: 'Min. Voltage of Cell',               unit: 'mV' },
+            '58613': { label: 'Position of Min-Voltage Cell',       unit: ''   },
+            '58614': { label: 'Max. Temperature of Module',         unit: '℃' },
+            '58615': { label: 'Max. Temperature Position of Module',unit: ''   },
+            '58616': { label: 'Min. Temperature of Module',         unit: '℃' },
+            '58617': { label: 'Min. Temperature Position of Module',unit: ''   },
+            '58618': { label: 'Max. Cell Voltage of Module 1',      unit: 'mV' },
+            '58619': { label: 'Max. Cell Voltage of Module 2',      unit: 'mV' },
+            '58620': { label: 'Max. Cell Voltage of Module 3',      unit: 'mV' },
+            '58621': { label: 'Max. Cell Voltage of Module 4',      unit: 'mV' },
+            '58622': { label: 'Max. Cell Voltage of Module 5',      unit: 'mV' },
+            '58623': { label: 'Max. Cell Voltage of Module 6',      unit: 'mV' },
+            '58624': { label: 'Max. Cell Voltage of Module 7',      unit: 'mV' },
+            '58625': { label: 'Max. Cell Voltage of Module 8',      unit: 'mV' },
+            '58626': { label: 'Min. Cell Voltage of Module 1',      unit: 'mV' },
+            '58627': { label: 'Min. Cell Voltage of Module 2',      unit: 'mV' },
+            '58628': { label: 'Min. Cell Voltage of Module 3',      unit: 'mV' },
+            '58629': { label: 'Min. Cell Voltage of Module 4',      unit: 'mV' },
+            '58630': { label: 'Min. Cell Voltage of Module 5',      unit: 'mV' },
+            '58631': { label: 'Min. Cell Voltage of Module 6',      unit: 'mV' },
+            '58632': { label: 'Min. Cell Voltage of Module 7',      unit: 'mV' },
+            '58633': { label: 'Min. Cell Voltage of Module 8',      unit: 'mV' },
+            '58635': { label: 'DC Contactor Status',                unit: ''   },
+            '58636': { label: 'Fault Module ID',                    unit: ''   },
+        };
+
+        const BATTERY_OP_STATUS = {
+            0: 'Unplugged', 1: 'Standby', 2: 'Run', 3: 'Fault',
+            4: 'Shutdown',  5: 'Upgrade', 6: 'Correction', 7: 'Test'
+        };
+        function decodeBattOpStatus(val) {
+            if (val == null || val === '') return '—';
+            const n = Number(val);
+            return BATTERY_OP_STATUS[n] ?? `Code ${val}`;
+        }
+
+        const BATTERY_GROUPS = [
+            {
+                title: '🔋 General',
+                ids: ['58601','58602','58603','58604','58605','58606','58607','58608','58609','58635','58636']
+            },
+            {
+                title: '🌡️ Cell Temperatures',
+                ids: ['58614','58615','58616','58617']
+            },
+            {
+                title: '⚡ Cell Voltages — Max',
+                ids: ['58610','58611','58618','58619','58620','58621','58622','58623','58624','58625']
+            },
+            {
+                title: '⚡ Cell Voltages — Min',
+                ids: ['58612','58613','58626','58627','58628','58629','58630','58631','58632','58633']
+            },
+        ];
 
         // point_id → { label, unit }
         const ESS_POINTS = {
@@ -164,22 +240,6 @@ createApp({
             const num = Number(val);
             return OPERATING_STATUS_MAP[num] ?? `Code ${val}`;
         }
-
-        // Priority groups for the battery dashboard display
-        const BATTERY_GROUPS = [
-            {
-                title: '🔋 Battery',
-                ids: ['13141','13142','13143','13138','13139','13140','13126','13150','13028','13029','13034','13035','13162','13163','13174','13176']
-            },
-            {
-                title: '⚡ Inverter',
-                ids: ['13146','13011','13003','13013','13007','13157','13008','13019','13160','13161','13187','13188','13001','13002','13105','13106','13018']
-            },
-            {
-                title: '🏠 Load & Grid',
-                ids: ['13119','13130','13199','13137','13116','13121','13122','13125','13149','13147','13148','13172','13144','13173','13175','18068','18065','18062','18095']
-            },
-        ];
 
         // ── Meter state & constants ───────────────────────────────────────────
         const meterMetrics   = ref([]);
@@ -437,6 +497,68 @@ createApp({
             }
         }
 
+        async function fetchBattery() {
+            battLoading.value = true;
+            battError.value   = '';
+            try {
+                const res  = await fetch(`${BASE}/api/battery`);
+                const text = await res.text();
+                let data;
+                try { data = JSON.parse(text); } catch (_) {
+                    battError.value    = 'Server returned non-JSON response';
+                    battResponse.value = text.slice(0, 2000);
+                    return;
+                }
+                battResponse.value = JSON.stringify(data, null, 2);
+                battCurl.value     = data._curl ?? '';
+                if (!res.ok) {
+                    battError.value = data?.error ?? `HTTP ${res.status}`;
+                    return;
+                }
+                if (data.result_code !== '1' && data.result_code !== 1) {
+                    battError.value = data.result_msg ?? `API error (code ${data.result_code})`;
+                    return;
+                }
+                const devicePoint = data?.result_data?.device_point_list?.[0]?.device_point ?? null;
+                if (!devicePoint) {
+                    battError.value = 'No device point data in response';
+                    return;
+                }
+                // Build pointMap: "58601" → value
+                const pointMap = {};
+                for (const [key, val] of Object.entries(devicePoint)) {
+                    if (/^p\d+$/.test(key)) pointMap[key.slice(1)] = String(val);
+                }
+                const PERCENT_IDS = new Set(['58604','58605']);
+                battMetrics.value = BATTERY_GROUPS.map(group => ({
+                    title: group.title,
+                    items: group.ids
+                        .filter(id => BATTERY_DEVICE_POINTS[id] && pointMap[id] !== undefined && pointMap[id] !== '')
+                        .map(id => {
+                            const { label, unit } = BATTERY_DEVICE_POINTS[id];
+                            let value;
+                            if (id === '58608') {
+                                value = decodeBattOpStatus(pointMap[id]);
+                            } else if (PERCENT_IDS.has(id)) {
+                                const pct = parseFloat(pointMap[id]) * 100;
+                                value = `${pct.toFixed(1)} %`;
+                            } else if (unit) {
+                                value = formatEnergy(pointMap[id], unit);
+                            } else {
+                                value = String(pointMap[id]);
+                            }
+                            return { label, value };
+                        })
+                })).filter(g => g.items.length > 0);
+                battTimestamp.value = new Date().toLocaleTimeString();
+            } catch (err) {
+                battError.value    = err.message;
+                battResponse.value = JSON.stringify({ error: err.message }, null, 2);
+            } finally {
+                battLoading.value = false;
+            }
+        }
+
         async function fetchEss() {
             essLoading.value = true;
             essError.value   = '';
@@ -481,7 +603,8 @@ createApp({
                             if (id === '13146') {
                                 value = decodeOperatingStatus(raw);
                             } else if (PERCENT_IDS.has(id)) {
-                                value = `${Math.round(parseFloat(raw) * 100)} %`;
+                                const pct = parseFloat(raw) * 100;
+                                value = `${pct.toFixed(1)} %`;
                             } else if (unit) {
                                 value = formatEnergy(raw, unit);
                             } else {
@@ -554,6 +677,7 @@ createApp({
             await checkStatus();
             await fetchStations();
             await fetchDevices();
+            await fetchBattery();
             await fetchEss();
             await fetchMeter();
         }
@@ -570,12 +694,13 @@ createApp({
             statusDotClass, statusLabel,
             stations, stationsLoading, stationError, stationTimestamp, stationResponse,
             devices, devicesLoading, devicesError, devicesTimestamp, devicesResponse,
+            battMetrics, battLoading, battError, battTimestamp, battResponse, battCurl,
             essMetrics, essLoading, essError, essTimestamp, essResponse, essCurl, essStatus,
             meterMetrics, meterLoading, meterError, meterTimestamp, meterResponse, meterCurl,
             loginResponse, loginTimestamp,
             stationMetrics,
             deviceFields, faultClass, faultStatus,
-            fetchStations, fetchDevices, fetchEss, fetchMeter, refresh
+            fetchStations, fetchDevices, fetchBattery, fetchEss, fetchMeter, refresh
         };
     }
 }).mount('#app');
