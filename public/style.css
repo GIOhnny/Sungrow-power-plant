@@ -630,6 +630,19 @@ main {
     margin: 0 4px;
 }
 
+.refresh-timer {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-dim);
+    letter-spacing: 0.02em;
+    min-width: 3.5ch;
+    transition: color 0.4s;
+}
+.refresh-timer--stale {
+    color: #ffc107;
+    text-shadow: 0 0 6px rgba(255,193,7,0.5);
+}
+
 .btn-topbar {
     background: transparent;
     border: 1px solid transparent;
@@ -737,15 +750,21 @@ main {
     text-shadow: 0 0 8px rgba(0,210,255,0.7), 0 1px 4px rgba(0,0,0,0.85);
 }
 
-/* Real-time power values — cyan tint */
-.img-overlay--loadPower,
+/* Real-time power — production/charging: cyan */
 .img-overlay--feedInPower,
 .img-overlay--string1,
 .img-overlay--string2,
-.img-overlay--battDischarge,
 .img-overlay--battCharge {
     color: var(--neon);
     text-shadow: 0 0 6px rgba(0,210,255,0.55), 0 1px 3px rgba(0,0,0,0.9);
+}
+
+/* Real-time power — consumption/discharge: orange-red */
+.img-overlay--loadPower,
+.img-overlay--battDischarge,
+.img-overlay--gridPurchase {
+    color: #ff3d00;
+    text-shadow: 0 0 8px rgba(255,61,0,0.75), 0 1px 3px rgba(0,0,0,0.9);
 }
 
 /* ═══════════════════════════════════════════════════

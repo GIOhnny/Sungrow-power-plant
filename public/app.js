@@ -61,6 +61,7 @@ createApp({
         //   battDischarge   (1010,280)–(1130,330)  ESS point 13150 Battery Discharging Power
         //   battCharge      (1160,280)–(1280,330)  ESS point 13126 Battery Charging Power
         //   battLevel       (1325,160)–(1475,215)  ESS point 13141 Battery Level (SOC)
+        //   gridPurchase     (355,380)–(458,415)   ESS point 13149 Purchased Power (grid draw)
         const OVERLAY_DEFS = [
             // id                   x%      y%      w%      h%
             ['weather',            9.96,  73.24,  12.17,   5.18],
@@ -74,6 +75,7 @@ createApp({
             ['battDischarge',     65.76,  27.34,   7.81,   4.88],
             ['battCharge',        75.52,  27.34,   7.81,   4.88],
             ['battLevel',         86.26,  15.63,   9.77,   5.37],
+            ['gridPurchase',      23.11,  37.11,   6.71,   3.42],
         ];
 
         // Reactive computed style objects for each hotspot
@@ -759,6 +761,15 @@ createApp({
                 battDischarge:   formatW(pm['13150']),
                 battCharge:      formatW(pm['13126']),
                 battLevel:       formatPct(pm['13141']),
+                // ESS point 13149 = Purchased Power (drawing from grid)
+                // Only show when value > 0 (house is actually buying from grid)
+                gridPurchase: (() => {
+                    const v = pm['13149'];
+                    if (v == null || v === '') return null;
+                    const n = parseFloat(v);
+                    if (isNaN(n) || n <= 0) return null;
+                    return formatW(v);
+                })(),
             };
         });
 
@@ -1098,6 +1109,57 @@ createApp({
             await fetchEss();
             await fetchCommModule();
             await fetchMeter();
+            lastRefresh.value = Date.now();
+            pushHaState();
+        }
+
+        // ── Last-refresh timer ────────────────────────────────────────────────
+        const lastRefresh    = ref(Date.now());
+        const secondsSince   = ref(0);
+
+        // ── HA-exposed state ──────────────────────────────────────────────────
+        // Converts W → kW (2 dp), returns null when data unavailable
+        function toKw(wVal) {
+            if (wVal === undefined || wVal === null || wVal === '') return null;
+            const n = parseFloat(wVal);
+            if (isNaN(n)) return null;
+            return parseFloat((n / 1000).toFixed(2));
+        }
+        function toPct(rawVal) {
+            if (rawVal === undefined || rawVal === null || rawVal === '') return null;
+            const n = parseFloat(rawVal);
+            if (isNaN(n)) return null;
+            return parseFloat((n * 100).toFixed(1));
+        }
+
+        const haState = computed(() => {
+            const pm = essPointMap.value;
+            const mppt1 = (pm['13001'] != null && pm['13002'] != null)
+                ? parseFloat(pm['13001']) * parseFloat(pm['13002']) : null;
+            const mppt2 = (pm['13105'] != null && pm['13106'] != null)
+                ? parseFloat(pm['13105']) * parseFloat(pm['13106']) : null;
+            const injW = (mppt1 != null && mppt2 != null) ? mppt1 + mppt2
+                       : (mppt1 != null) ? mppt1
+                       : (mppt2 != null) ? mppt2 : null;
+            return {
+                injection_power_kw:    injW != null ? parseFloat((injW / 1000).toFixed(2)) : null,
+                battery_charge_w:      pm['13126'] != null ? parseFloat(pm['13126']) : null,
+                battery_discharge_w:   pm['13150'] != null ? parseFloat(pm['13150']) : null,
+                battery_level_pct:     toPct(pm['13141']),
+                feed_in_power_w:       pm['13121'] != null ? parseFloat(pm['13121']) : null,
+                load_power_w:          pm['13119'] != null ? parseFloat(pm['13119']) : null,
+                updated_at:            new Date().toISOString(),
+            };
+        });
+
+        async function pushHaState() {
+            try {
+                await fetch(`${BASE}/api/ha-state`, {
+                    method:  'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body:    JSON.stringify(haState.value),
+                });
+            } catch (_) { /* silent — server may not be reachable */ }
         }
 
         // ── Init + polling ────────────────────────────────────────────────────
@@ -1108,7 +1170,12 @@ createApp({
             const bgImg = document.querySelector('.home-bg');
             if (bgImg) bgImg.addEventListener('load', recalcImgRect);
             await refresh();
-            setInterval(refresh, 5 * 60 * 1000);
+            // Poll every 60 seconds
+            setInterval(refresh, 60 * 1000);
+            // Tick the elapsed-time counter every second
+            setInterval(() => {
+                secondsSince.value = Math.floor((Date.now() - lastRefresh.value) / 1000);
+            }, 1000);
         });
 
         return {
@@ -1120,6 +1187,7 @@ createApp({
             OVERLAY_DEFS, overlayStyle, overlayValues,
             connected, missingCreds,
             statusDotClass, statusLabel,
+            secondsSince,
             stations, stationsLoading, stationError, stationTimestamp,
             devices, devicesLoading, devicesError, devicesTimestamp,
             battMetrics, battLoading, battError, battTimestamp,

@@ -554,4 +554,22 @@ router.get('/pskeys', (req, res) => {
     return res.json(obj);
 });
 
+// ── HA state store ────────────────────────────────────────────────────────────
+// The frontend PUTs the latest values here after every poll cycle.
+// Home Assistant (or any HTTP client) can GET /api/ha-state to read them.
+let _haState = null;
+
+// PUT /api/ha-state  — called by the frontend after each refresh
+router.put('/ha-state', (req, res) => {
+    _haState = { ...req.body, server_received_at: new Date().toISOString() };
+    logDebug('ha-state updated:', JSON.stringify(_haState));
+    return res.json({ ok: true });
+});
+
+// GET /api/ha-state  — polled by Home Assistant REST sensor / automations
+router.get('/ha-state', (req, res) => {
+    if (!_haState) return res.status(503).json({ error: 'No data yet — first poll cycle pending' });
+    return res.json(_haState);
+});
+
 module.exports = router;

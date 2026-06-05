@@ -10,9 +10,13 @@ A Home Assistant add-on that connects to the **Sungrow iSolarCloud API** and dis
 
 - 🔌 Connects to the Sungrow iSolarCloud API (`gateway.isolarcloud.eu`)
 - 📊 Built-in web dashboard accessible via Home Assistant Ingress
-- ✅ Live connection status indicator in the header
-- 📋 One-click copy of the API token
-- 🔄 Auto-refreshes the connection status every 5 minutes
+- ✅ Live connection status indicator with elapsed-time counter
+- �️ Image-mapped hotspots — click any section of the plant diagram to open its data panel
+- 🌤️ Real-time weather overlay (temperature + condition) from Open-Meteo
+- ⚡ Live power overlays on the diagram (strings, battery, feed-in, load)
+- 🔄 Auto-refreshes every 60 seconds; manual Refresh button available
+- 🏠 Exposes a `/api/ha-state` REST endpoint for Home Assistant sensors & automations
+- 🐛 Structured server-side debug logging (set `log_level: debug` in add-on config)
 
 ---
 
@@ -61,10 +65,74 @@ Before starting the add-on, fill in all required fields in the **Configuration**
    ```
 
 4. The header will display:
-   - 🟢 **Status: Connected** — API login successful; a **Copy token** button appears to copy the session token to the clipboard
+   - 🟢 **Status: Connected** — API login successful
    - 🔴 **Status: Disconnected** — check your credentials or network connectivity
+   - A **live timer** next to Refresh shows how many seconds ago the last poll completed (turns amber when ≥ 55 s)
 
 ---
+
+## Home Assistant Integration — REST sensor
+
+The add-on exposes a `/api/ha-state` endpoint that is updated after every 60-second poll cycle.  
+You can consume it in `configuration.yaml` to create sensors usable in dashboards and automations:
+
+```yaml
+rest:
+  - resource: "http://localhost:8000/api/ha-state"
+    scan_interval: 60
+    sensor:
+      - name: "Sungrow Injection Power"
+        value_template: "{{ value_json.injection_power_kw }}"
+        unit_of_measurement: "kW"
+        device_class: power
+        state_class: measurement
+
+      - name: "Sungrow Battery Charge"
+        value_template: "{{ value_json.battery_charge_w }}"
+        unit_of_measurement: "W"
+        device_class: power
+        state_class: measurement
+
+      - name: "Sungrow Battery Discharge"
+        value_template: "{{ value_json.battery_discharge_w }}"
+        unit_of_measurement: "W"
+        device_class: power
+        state_class: measurement
+
+      - name: "Sungrow Battery Level"
+        value_template: "{{ value_json.battery_level_pct }}"
+        unit_of_measurement: "%"
+        device_class: battery
+        state_class: measurement
+
+      - name: "Sungrow Feed-in Power"
+        value_template: "{{ value_json.feed_in_power_w }}"
+        unit_of_measurement: "W"
+        device_class: power
+        state_class: measurement
+
+      - name: "Sungrow Load Power"
+        value_template: "{{ value_json.load_power_w }}"
+        unit_of_measurement: "W"
+        device_class: power
+        state_class: measurement
+```
+
+### Payload fields
+
+| Field | Unit | Description |
+| --- | --- | --- |
+| `injection_power_kw` | kW | MPPT1 + MPPT2 total injection power |
+| `battery_charge_w` | W | Battery charging power |
+| `battery_discharge_w` | W | Battery discharging power |
+| `battery_level_pct` | % | Battery state-of-charge |
+| `feed_in_power_w` | W | Feed-in power to grid |
+| `load_power_w` | W | Current household load |
+| `updated_at` | ISO 8601 | Timestamp of last frontend poll |
+| `server_received_at` | ISO 8601 | Timestamp when server received the push |
+
+> **Note:** fields are `null` when the corresponding device is offline or data is unavailable.
+
 
 ## Architecture
 

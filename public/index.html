@@ -21,6 +21,9 @@
             </div>
             <div class="overlay-bar-divider"></div>
             <button class="btn-topbar" @click="refresh" title="Refresh all">⟳ Refresh</button>
+            <span class="refresh-timer" :class="secondsSince >= 55 ? 'refresh-timer--stale' : ''">
+                {{ secondsSince }}s ago
+            </span>
         </div>
         <img class="home-bg" src="images/default.png" alt="background" />
 
