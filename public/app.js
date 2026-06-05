@@ -14,7 +14,6 @@ createApp({
             { id: 'ess',           label: '🏭 Energy Storage System' },
             { id: 'commmodule',    label: '📡 Communication Module'  },
             { id: 'meter',         label: '🔢 Meter'                 },
-            { id: 'debug',         label: '🛠 Debug'                 }
         ];
 
         function openPanel(id) { activeTab.value = id; }
@@ -57,7 +56,7 @@ createApp({
         //   energyPurchased (1236,750)–(1471,803)  ESS point 13147 Energy Purchased Today
         //   loadPower        (500,590)–(670,650)   ESS point 13119 Load Power
         //   feedInPower      (394,328)–(495,367)   ESS point 13121 Feed-in Power
-        //   string1          (655,200)–(690,245)   ESS MPPT1 V×I (points 13001, 13002)
+        //   string1          (560,200)–(690,245)   ESS MPPT1 V×I (points 13001, 13002)
         //   string2          (805,200)–(950,245)   ESS MPPT2 V×I (points 13105, 13106)
         //   battDischarge   (1010,280)–(1130,330)  ESS point 13150 Battery Discharging Power
         //   battCharge      (1160,280)–(1280,330)  ESS point 13126 Battery Charging Power
@@ -1121,13 +1120,12 @@ createApp({
             OVERLAY_DEFS, overlayStyle, overlayValues,
             connected, missingCreds,
             statusDotClass, statusLabel,
-            stations, stationsLoading, stationError, stationTimestamp, stationResponse,
-            devices, devicesLoading, devicesError, devicesTimestamp, devicesResponse,
-            battMetrics, battLoading, battError, battTimestamp, battResponse, battCurl,
-            essMetrics, essLoading, essError, essTimestamp, essResponse, essCurl, essStatus,
-            commMetrics, commLoading, commError, commTimestamp, commResponse, commCurl,
-            meterMetrics, meterLoading, meterError, meterTimestamp, meterResponse, meterCurl,
-            loginResponse, loginTimestamp,
+            stations, stationsLoading, stationError, stationTimestamp,
+            devices, devicesLoading, devicesError, devicesTimestamp,
+            battMetrics, battLoading, battError, battTimestamp,
+            essMetrics, essLoading, essError, essTimestamp, essStatus,
+            commMetrics, commLoading, commError, commTimestamp,
+            meterMetrics, meterLoading, meterError, meterTimestamp,
             stationMetrics, stationGroups,
             deviceFields, deviceGroups, faultClass, faultStatus,
             fetchStations, fetchDevices, fetchBattery, fetchEss, fetchCommModule, fetchMeter, refresh

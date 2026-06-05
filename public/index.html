@@ -21,7 +21,6 @@
             </div>
             <div class="overlay-bar-divider"></div>
             <button class="btn-topbar" @click="refresh" title="Refresh all">⟳ Refresh</button>
-            <button class="btn-topbar btn-topbar--debug" @click="openPanel('debug')" title="Debug">🐛 Debug</button>
         </div>
         <img class="home-bg" src="images/default.png" alt="background" />
 
@@ -309,60 +308,7 @@
 
                     <!-- ── Debug ── -->
                     <div v-else-if="activeTab === 'debug'" key="debug">
-                        <div class="debug-grid">
-                            <section class="response-section">
-                                <div class="response-header">
-                                    <span class="response-title">Login API Response</span>
-                                    <span class="response-meta">{{ loginTimestamp }}</span>
-                                </div>
-                                <pre>{{ loginResponse || 'No API call made yet.' }}</pre>
-                            </section>
-                            <section class="response-section">
-                                <div class="response-header">
-                                    <span class="response-title">Power Station API Response</span>
-                                </div>
-                                <pre>{{ stationResponse || 'No API call made yet.' }}</pre>
-                            </section>
-                            <section class="response-section">
-                                <div class="response-header">
-                                    <span class="response-title">Device List API Response</span>
-                                    <span class="response-meta">{{ devicesTimestamp }}</span>
-                                </div>
-                                <pre>{{ devicesResponse || 'No API call made yet.' }}</pre>
-                            </section>
-                            <section class="response-section">
-                                <div class="response-header">
-                                    <span class="response-title">Battery API Response</span>
-                                    <span class="response-meta">{{ battTimestamp }}</span>
-                                </div>
-                                <pre v-if="battCurl" class="curl-block">{{ battCurl }}</pre>
-                                <pre>{{ battResponse || 'No API call made yet.' }}</pre>
-                            </section>
-                            <section class="response-section">
-                                <div class="response-header">
-                                    <span class="response-title">ESS API Response</span>
-                                    <span class="response-meta">{{ essTimestamp }}</span>
-                                </div>
-                                <pre v-if="essCurl" class="curl-block">{{ essCurl }}</pre>
-                                <pre>{{ essResponse || 'No API call made yet.' }}</pre>
-                            </section>
-                            <section class="response-section">
-                                <div class="response-header">
-                                    <span class="response-title">Communication Module API Response</span>
-                                    <span class="response-meta">{{ commTimestamp }}</span>
-                                </div>
-                                <pre v-if="commCurl" class="curl-block">{{ commCurl }}</pre>
-                                <pre>{{ commResponse || 'No API call made yet.' }}</pre>
-                            </section>
-                            <section class="response-section">
-                                <div class="response-header">
-                                    <span class="response-title">Meter API Response</span>
-                                    <span class="response-meta">{{ meterTimestamp }}</span>
-                                </div>
-                                <pre v-if="meterCurl" class="curl-block">{{ meterCurl }}</pre>
-                                <pre>{{ meterResponse || 'No API call made yet.' }}</pre>
-                            </section>
-                        </div>
+                        <div class="placeholder">Debug output is available in the server logs (set log_level=debug in add-on configuration).</div>
                     </div>
 
                 </transition>

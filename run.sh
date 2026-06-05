@@ -30,6 +30,7 @@ export APP_KEY="${APP_KEY}"
 export SECRET_KEY="${SECRET_KEY}"
 export USER_ACCOUNT="${USER_ACCOUNT}"
 export USER_PASSWORD="${USER_PASSWORD}"
+export LOG_LEVEL=$(jq -r '.log_level // "info"' "$OPTIONS_FILE")
 export PORT=8000
 
 echo "[INFO] Starting Node.js server on port ${PORT}..."

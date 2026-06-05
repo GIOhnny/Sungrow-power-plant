@@ -7,6 +7,15 @@ const router = express.Router();
 const BASE_URL  = 'https://gateway.isolarcloud.eu/openapi';
 const SYS_CODE  = '901';
 
+// ── Log-level helpers ─────────────────────────────────────────────────────────
+const LOG_LEVEL = (process.env.LOG_LEVEL || 'info').toLowerCase();
+const IS_DEBUG  = LOG_LEVEL === 'debug' || LOG_LEVEL === 'trace';
+
+function logDebug(...args) { if (IS_DEBUG) console.log('[DEBUG]', ...args); }
+function logInfo (...args) { console.log('[INFO]',  ...args); }
+function logWarn (...args) { console.warn('[WARN]',  ...args); }
+function logError(...args) { console.error('[ERROR]', ...args); }
+
 // ── Credentials (injected at runtime by run.sh via env vars) ─────────────────
 function getCreds() {
     return {
@@ -56,7 +65,7 @@ function cacheDevices(devList) {
         if (dev.device_sn) _psKeyMap.set(String(dev.device_sn), dev.ps_key);
     }
     if (devList.length > 0) {
-        console.log(`[INFO] Cached ${_deviceCache.size} device(s):`,
+        logInfo(`Cached ${_deviceCache.size} device(s):`,
             [..._deviceCache.values()].map(d => `${d.psKey}(type ${d.deviceType})`).join(', '));
     }
 }
@@ -136,10 +145,10 @@ async function translateZh(text) {
         const translated = json?.[0]?.map(seg => seg?.[0] ?? '').join('').trim();
         const result = translated || text;
         _translationCache.set(text, result);
-        console.log(`[TRANSLATE] "${text}" → "${result}"`);
+        logDebug(`TRANSLATE "${text}" → "${result}"`);
         return result;
     } catch (err) {
-        console.warn(`[TRANSLATE] Failed to translate "${text}":`, err.message);
+        logWarn(`TRANSLATE failed for "${text}":`, err.message);
         _translationCache.set(text, text); // cache original to avoid retry storm
         return text;
     }
@@ -179,7 +188,7 @@ async function sungrowPost(endpoint, body, secretKey) {
 
     // Log first 6 bytes for diagnostics
     const hexPrefix = Array.from(bytes.slice(0, 6)).map(b => b.toString(16).padStart(2, '0')).join(' ');
-    console.log(`[DEBUG] ${endpoint} — first bytes: ${hexPrefix} — status: ${res.status}`);
+    logDebug(`${endpoint} — first bytes: ${hexPrefix} — status: ${res.status}`);
 
     // Strip UTF-8 BOM (EF BB BF) if present
     const start  = (bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) ? 3 : 0;
@@ -191,31 +200,31 @@ async function sungrowPost(endpoint, body, secretKey) {
     try {
         return JSON.parse(clean);
     } catch (err) {
-        console.error('[ERROR] JSON parse failed:', err.message);
-        console.error('[ERROR] Raw text (first 300):', text.slice(0, 300));
+        logError('JSON parse failed:', err.message);
+        logError('Raw text (first 300):', text.slice(0, 300));
         return { result_msg: 'parse_error', _raw: text.slice(0, 500) };
     }
 }
 
 async function login() {
     const creds = getCreds();
-    console.log('[INFO] Logging in to iSolarCloud…');
+    logInfo('Logging in to iSolarCloud…');
     const data = await sungrowPost('/login', {
         appkey:        creds.appKey,
         user_account:  creds.userAccount,
         user_password: creds.userPassword
     }, creds.secretKey);
 
-    console.log('[DEBUG] Login response:', JSON.stringify(data).slice(0, 300));
+    logDebug('Login response:', JSON.stringify(data).slice(0, 300));
 
     const msg = data?.result_msg ?? '';
     if (msg === 'success') {
         _token     = data?.result_data?.token ?? null;
         _tokenTime = Date.now();
-        console.log('[INFO] Login successful, token acquired.');
+        logInfo('Login successful, token acquired.');
     } else {
         _token = null;
-        console.error('[ERROR] Login failed:', msg);
+        logError('Login failed:', msg);
     }
     return { success: msg === 'success', result_msg: msg, data };
 }
@@ -277,7 +286,7 @@ router.get('/stations', async (req, res) => {
         const code = data?.result_code ?? '';
         const msg  = (data?.result_msg ?? '').toLowerCase();
         if (code === '303' || code === 303 || msg.includes('token') || msg.includes('expire')) {
-            console.warn('[WARN] Token expired — re-authenticating…');
+            logWarn('Token expired — re-authenticating…');
             await login();
             token = _token;
             if (!token) {
@@ -295,9 +304,9 @@ router.get('/stations', async (req, res) => {
         const pageList = data?.result_data?.pageList ?? [];
         if (!_psId && pageList.length > 0) {
             _psId = String(pageList[0].ps_id);
-            console.log(`[INFO] Cached ps_id from stations: ${_psId}`);
+            logInfo(`Cached ps_id from stations: ${_psId}`);
         }
-
+        logDebug('/stations response:', JSON.stringify(data).slice(0, 500));
         return res.json(data);
     } catch (err) {
         console.error('[ERROR] /api/stations crashed:', err);
@@ -310,18 +319,16 @@ async function sungrowPostWithRetry(endpoint, bodyFn, secretKey) {
     let token = await ensureToken();
     if (!token) return { _authError: true };
 
-    let data = await sungrowPost(endpoint, bodyFn(token), secretKey);
-
-    const code = data?.result_code ?? '';
-    const msg  = (data?.result_msg ?? '').toLowerCase();
-    if (code === '303' || code === 303 || msg.includes('token') || msg.includes('expire')) {
-        console.warn('[WARN] Token expired — re-authenticating…');
-        await login();
-        token = _token;
-        if (!token) return { _authError: true };
-        data = await sungrowPost(endpoint, bodyFn(token), secretKey);
-    }
-    return data;
+    let data = await sungrowPost(endpoint, bodyFn(token), secretKey);        const code = data?.result_code ?? '';
+        const msg  = (data?.result_msg ?? '').toLowerCase();
+        if (code === '303' || code === 303 || msg.includes('token') || msg.includes('expire')) {
+            logWarn('Token expired — re-authenticating…');
+            await login();
+            token = _token;
+            if (!token) return { _authError: true };
+            data = await sungrowPost(endpoint, bodyFn(token), secretKey);
+        }
+        return data;
 }
 
 // GET /api/devices  — device list for the first known plant
@@ -331,7 +338,7 @@ router.get('/devices', async (req, res) => {
 
         // Resolve ps_id: use cached value or fetch stations first
         if (!_psId) {
-            console.log('[INFO] ps_id not cached — fetching stations first…');
+            logInfo('ps_id not cached — fetching stations first…');
             const stationsData = await sungrowPostWithRetry('/getPowerStationList',
                 (tok) => ({ appkey: creds.appKey, token: tok, curPage: 1, size: 10 }),
                 creds.secretKey
@@ -340,7 +347,7 @@ router.get('/devices', async (req, res) => {
             const list = stationsData?.result_data?.pageList ?? [];
             if (list.length === 0) return res.status(404).json({ error: 'No power stations found — cannot determine ps_id' });
             _psId = String(list[0].ps_id);
-            console.log(`[INFO] Cached ps_id: ${_psId}`);
+            logInfo(`Cached ps_id: ${_psId}`);
         }
 
         const data = await sungrowPostWithRetry('/getDeviceList',
@@ -352,55 +359,52 @@ router.get('/devices', async (req, res) => {
         // Cache ps_key + device_type for all devices
         const devList = data?.result_data?.pageList ?? [];
         cacheDevices(devList);
+        logDebug('/devices response:', JSON.stringify(data).slice(0, 500));
 
         // Translate type_name and factory_name from Chinese to English
         const translatedList = await translateDevices(devList);
         const responseData = {
             ...data,
-            result_data: {
-                ...data.result_data,
-                pageList: translatedList
-            }
+            result_data: { ...data.result_data, pageList: translatedList }
         };
-
         return res.json(responseData);
     } catch (err) {
-        console.error('[ERROR] /api/devices crashed:', err);
+        logError('/api/devices crashed:', err);
         return res.status(500).json({ error: err.message, stack: err.stack });
     }
 });
+
+// Helper: ensure device cache is warm, fetching stations+devices if needed
+async function ensureDeviceCache(creds) {
+    if (_deviceCache.size > 0) return true;
+    logInfo('Device cache empty — fetching devices first…');
+    if (!_psId) {
+        const stationsData = await sungrowPostWithRetry('/getPowerStationList',
+            (tok) => ({ appkey: creds.appKey, token: tok, curPage: 1, size: 10 }),
+            creds.secretKey
+        );
+        if (stationsData._authError) return false;
+        const list = stationsData?.result_data?.pageList ?? [];
+        if (list.length === 0) return false;
+        _psId = String(list[0].ps_id);
+    }
+    const devData = await sungrowPostWithRetry('/getDeviceList',
+        (tok) => ({ appkey: creds.appKey, token: tok, ps_id: _psId, curPage: 1, size: 50 }),
+        creds.secretKey
+    );
+    if (devData._authError) return false;
+    cacheDevices(devData?.result_data?.pageList ?? []);
+    return true;
+}
 
 // GET /api/ess  — real-time data for the Energy Storage System (device_type 14)
 router.get('/ess', async (req, res) => {
     try {
         const creds = getCreds();
+        if (!await ensureDeviceCache(creds)) return res.status(401).json({ error: 'Not authenticated' });
 
-        // Ensure device cache is populated
-        if (_deviceCache.size === 0) {
-            console.log('[INFO] Device cache empty — fetching devices first…');
-            if (!_psId) {
-                const stationsData = await sungrowPostWithRetry('/getPowerStationList',
-                    (tok) => ({ appkey: creds.appKey, token: tok, curPage: 1, size: 10 }),
-                    creds.secretKey
-                );
-                if (stationsData._authError) return res.status(401).json({ error: 'Not authenticated' });
-                const list = stationsData?.result_data?.pageList ?? [];
-                if (list.length === 0) return res.status(404).json({ error: 'No power stations found' });
-                _psId = String(list[0].ps_id);
-            }
-            const devData = await sungrowPostWithRetry('/getDeviceList',
-                (tok) => ({ appkey: creds.appKey, token: tok, ps_id: _psId, curPage: 1, size: 50 }),
-                creds.secretKey
-            );
-            if (devData._authError) return res.status(401).json({ error: 'Not authenticated' });
-            cacheDevices(devData?.result_data?.pageList ?? []);
-        }
-
-        // device_type 14 = Energy Storage System
         const essDevice = getDeviceByType(14);
-        if (!essDevice) {
-            return res.status(404).json({ error: 'No Energy Storage System device (type 14) found in device list' });
-        }
+        if (!essDevice) return res.status(404).json({ error: 'No Energy Storage System device (type 14) found in device list' });
 
         const POINT_IDS_ESS = [
             '13003','13002','13126','13125','13007','13008','18068','13173','18065',
@@ -412,25 +416,18 @@ router.get('/ess', async (req, res) => {
         ];
 
         const curl = buildCurl(creds.secretKey, creds.appKey, '***', essDevice.deviceType, POINT_IDS_ESS, [essDevice.psKey]);
-        console.log('[INFO] ESS curl:\n' + curl);
+        logDebug('ESS curl:\n' + curl);
 
         const data = await sungrowPostWithRetry('/getDeviceRealTimeData',
-            (tok) => ({
-                appkey:        creds.appKey,
-                token:         tok,
-                device_type:   essDevice.deviceType,
-                point_id_list: POINT_IDS_ESS,
-                ps_key_list:   [essDevice.psKey],
-                curPage:       1,
-                size:          10
-            }),
+            (tok) => ({ appkey: creds.appKey, token: tok, device_type: essDevice.deviceType,
+                        point_id_list: POINT_IDS_ESS, ps_key_list: [essDevice.psKey], curPage: 1, size: 10 }),
             creds.secretKey
         );
         if (data._authError) return res.status(401).json({ error: 'Not authenticated' });
-
-        return res.json({ ...data, _curl: curl });
+        logDebug('/ess response (truncated):', JSON.stringify(data).slice(0, 500));
+        return res.json(data);
     } catch (err) {
-        console.error('[ERROR] /api/ess crashed:', err);
+        logError('/api/ess crashed:', err);
         return res.status(500).json({ error: err.message, stack: err.stack });
     }
 });
@@ -439,33 +436,10 @@ router.get('/ess', async (req, res) => {
 router.get('/meter', async (req, res) => {
     try {
         const creds = getCreds();
+        if (!await ensureDeviceCache(creds)) return res.status(401).json({ error: 'Not authenticated' });
 
-        // Ensure device cache is populated
-        if (_deviceCache.size === 0) {
-            console.log('[INFO] Device cache empty — fetching devices first…');
-            if (!_psId) {
-                const stationsData = await sungrowPostWithRetry('/getPowerStationList',
-                    (tok) => ({ appkey: creds.appKey, token: tok, curPage: 1, size: 10 }),
-                    creds.secretKey
-                );
-                if (stationsData._authError) return res.status(401).json({ error: 'Not authenticated' });
-                const list = stationsData?.result_data?.pageList ?? [];
-                if (list.length === 0) return res.status(404).json({ error: 'No power stations found' });
-                _psId = String(list[0].ps_id);
-            }
-            const devData = await sungrowPostWithRetry('/getDeviceList',
-                (tok) => ({ appkey: creds.appKey, token: tok, ps_id: _psId, curPage: 1, size: 50 }),
-                creds.secretKey
-            );
-            if (devData._authError) return res.status(401).json({ error: 'Not authenticated' });
-            cacheDevices(devData?.result_data?.pageList ?? []);
-        }
-
-        // device_type 7 = Meter
         const meterDevice = getDeviceByType(7);
-        if (!meterDevice) {
-            return res.status(404).json({ error: 'No Meter device (type 7) found in device list' });
-        }
+        if (!meterDevice) return res.status(404).json({ error: 'No Meter device (type 7) found in device list' });
 
         const POINT_IDS_METER = [
             '8030','8031','8062','8063','8032','8033','8034','8035','8038','8039',
@@ -475,25 +449,18 @@ router.get('/meter', async (req, res) => {
         ];
 
         const curl = buildCurl(creds.secretKey, creds.appKey, '***', meterDevice.deviceType, POINT_IDS_METER, [meterDevice.psKey]);
-        console.log('[INFO] Meter curl:\n' + curl);
+        logDebug('Meter curl:\n' + curl);
 
         const data = await sungrowPostWithRetry('/getDeviceRealTimeData',
-            (tok) => ({
-                appkey:        creds.appKey,
-                token:         tok,
-                device_type:   meterDevice.deviceType,
-                point_id_list: POINT_IDS_METER,
-                ps_key_list:   [meterDevice.psKey],
-                curPage:       1,
-                size:          10
-            }),
+            (tok) => ({ appkey: creds.appKey, token: tok, device_type: meterDevice.deviceType,
+                        point_id_list: POINT_IDS_METER, ps_key_list: [meterDevice.psKey], curPage: 1, size: 10 }),
             creds.secretKey
         );
         if (data._authError) return res.status(401).json({ error: 'Not authenticated' });
-
-        return res.json({ ...data, _curl: curl });
+        logDebug('/meter response (truncated):', JSON.stringify(data).slice(0, 500));
+        return res.json(data);
     } catch (err) {
-        console.error('[ERROR] /api/meter crashed:', err);
+        logError('/api/meter crashed:', err);
         return res.status(500).json({ error: err.message, stack: err.stack });
     }
 });
@@ -502,33 +469,10 @@ router.get('/meter', async (req, res) => {
 router.get('/battery', async (req, res) => {
     try {
         const creds = getCreds();
+        if (!await ensureDeviceCache(creds)) return res.status(401).json({ error: 'Not authenticated' });
 
-        // Ensure device cache is populated
-        if (_deviceCache.size === 0) {
-            console.log('[INFO] Device cache empty — fetching devices first…');
-            if (!_psId) {
-                const stationsData = await sungrowPostWithRetry('/getPowerStationList',
-                    (tok) => ({ appkey: creds.appKey, token: tok, curPage: 1, size: 10 }),
-                    creds.secretKey
-                );
-                if (stationsData._authError) return res.status(401).json({ error: 'Not authenticated' });
-                const list = stationsData?.result_data?.pageList ?? [];
-                if (list.length === 0) return res.status(404).json({ error: 'No power stations found' });
-                _psId = String(list[0].ps_id);
-            }
-            const devData = await sungrowPostWithRetry('/getDeviceList',
-                (tok) => ({ appkey: creds.appKey, token: tok, ps_id: _psId, curPage: 1, size: 50 }),
-                creds.secretKey
-            );
-            if (devData._authError) return res.status(401).json({ error: 'Not authenticated' });
-            cacheDevices(devData?.result_data?.pageList ?? []);
-        }
-
-        // device_type 43 = Battery
         const battDevice = getDeviceByType(43);
-        if (!battDevice) {
-            return res.status(404).json({ error: 'No Battery device (type 43) found in device list' });
-        }
+        if (!battDevice) return res.status(404).json({ error: 'No Battery device (type 43) found in device list' });
 
         const POINT_IDS_BATTERY = [
             '58601','58602','58603','58604','58605','58606','58607','58608',
@@ -539,42 +483,29 @@ router.get('/battery', async (req, res) => {
         ];
 
         const curl = buildCurl(creds.secretKey, creds.appKey, '***', battDevice.deviceType, POINT_IDS_BATTERY, [battDevice.psKey]);
-        console.log('[INFO] Battery curl:\n' + curl);
+        logDebug('Battery curl:\n' + curl);
 
-        const data = await sungrowPostWithRetry('/getDeviceRealTimeData',
-            (tok) => ({
-                appkey:        creds.appKey,
-                token:         tok,
-                device_type:   battDevice.deviceType,
-                point_id_list: POINT_IDS_BATTERY,
-                ps_key_list:   [battDevice.psKey],
-                curPage:       1,
-                size:          10
-            }),
+        let data = await sungrowPostWithRetry('/getDeviceRealTimeData',
+            (tok) => ({ appkey: creds.appKey, token: tok, device_type: battDevice.deviceType,
+                        point_id_list: POINT_IDS_BATTERY, ps_key_list: [battDevice.psKey], curPage: 1, size: 10 }),
             creds.secretKey
         );
         if (data._authError) return res.status(401).json({ error: 'Not authenticated' });
 
         // Auto-retry once on token-invalid (E00003)
         if (data?.result_code === 'E00003' || data?.result_msg === 'er_token_login_invalid') {
-            console.warn('[WARN] Battery: token invalid (E00003) — re-logging in…');
+            logWarn('Battery: token invalid (E00003) — re-logging in…');
             await login();
             if (!_token) return res.status(401).json({ error: 'Re-authentication failed' });
-            const retryData = await sungrowPost('/getDeviceRealTimeData', {
-                appkey:        creds.appKey,
-                token:         _token,
-                device_type:   battDevice.deviceType,
-                point_id_list: POINT_IDS_BATTERY,
-                ps_key_list:   [battDevice.psKey],
-                curPage:       1,
-                size:          10
+            data = await sungrowPost('/getDeviceRealTimeData', {
+                appkey: creds.appKey, token: _token, device_type: battDevice.deviceType,
+                point_id_list: POINT_IDS_BATTERY, ps_key_list: [battDevice.psKey], curPage: 1, size: 10
             }, creds.secretKey);
-            return res.json({ ...retryData, _curl: curl });
         }
-
-        return res.json({ ...data, _curl: curl });
+        logDebug('/battery response (truncated):', JSON.stringify(data).slice(0, 500));
+        return res.json(data);
     } catch (err) {
-        console.error('[ERROR] /api/battery crashed:', err);
+        logError('/api/battery crashed:', err);
         return res.status(500).json({ error: err.message, stack: err.stack });
     }
 });
@@ -583,71 +514,35 @@ router.get('/battery', async (req, res) => {
 router.get('/commmodule', async (req, res) => {
     try {
         const creds = getCreds();
+        if (!await ensureDeviceCache(creds)) return res.status(401).json({ error: 'Not authenticated' });
 
-        if (_deviceCache.size === 0) {
-            console.log('[INFO] Device cache empty — fetching devices first…');
-            if (!_psId) {
-                const stationsData = await sungrowPostWithRetry('/getPowerStationList',
-                    (tok) => ({ appkey: creds.appKey, token: tok, curPage: 1, size: 10 }),
-                    creds.secretKey
-                );
-                if (stationsData._authError) return res.status(401).json({ error: 'Not authenticated' });
-                const list = stationsData?.result_data?.pageList ?? [];
-                if (list.length === 0) return res.status(404).json({ error: 'No power stations found' });
-                _psId = String(list[0].ps_id);
-            }
-            const devData = await sungrowPostWithRetry('/getDeviceList',
-                (tok) => ({ appkey: creds.appKey, token: tok, ps_id: _psId, curPage: 1, size: 50 }),
-                creds.secretKey
-            );
-            if (devData._authError) return res.status(401).json({ error: 'Not authenticated' });
-            cacheDevices(devData?.result_data?.pageList ?? []);
-        }
-
-        // device_type 22 = Communication Module
         const commDevice = getDeviceByType(22);
-        if (!commDevice) {
-            return res.status(404).json({ error: 'No Communication Module device (type 22) found in device list' });
-        }
+        if (!commDevice) return res.status(404).json({ error: 'No Communication Module device (type 22) found in device list' });
 
         const POINT_IDS_COMM = ['23001', '23014', '23008'];
-
         const curl = buildCurl(creds.secretKey, creds.appKey, '***', commDevice.deviceType, POINT_IDS_COMM, [commDevice.psKey]);
-        console.log('[INFO] CommModule curl:\n' + curl);
+        logDebug('CommModule curl:\n' + curl);
 
         let data = await sungrowPostWithRetry('/getDeviceRealTimeData',
-            (tok) => ({
-                appkey:        creds.appKey,
-                token:         tok,
-                device_type:   commDevice.deviceType,
-                point_id_list: POINT_IDS_COMM,
-                ps_key_list:   [commDevice.psKey],
-                curPage:       1,
-                size:          10
-            }),
+            (tok) => ({ appkey: creds.appKey, token: tok, device_type: commDevice.deviceType,
+                        point_id_list: POINT_IDS_COMM, ps_key_list: [commDevice.psKey], curPage: 1, size: 10 }),
             creds.secretKey
         );
         if (data._authError) return res.status(401).json({ error: 'Not authenticated' });
 
-        // Auto-retry once on token-invalid (E00003)
         if (data?.result_code === 'E00003' || data?.result_msg === 'er_token_login_invalid') {
-            console.warn('[WARN] CommModule: token invalid (E00003) — re-logging in…');
+            logWarn('CommModule: token invalid (E00003) — re-logging in…');
             await login();
             if (!_token) return res.status(401).json({ error: 'Re-authentication failed' });
             data = await sungrowPost('/getDeviceRealTimeData', {
-                appkey:        creds.appKey,
-                token:         _token,
-                device_type:   commDevice.deviceType,
-                point_id_list: POINT_IDS_COMM,
-                ps_key_list:   [commDevice.psKey],
-                curPage:       1,
-                size:          10
+                appkey: creds.appKey, token: _token, device_type: commDevice.deviceType,
+                point_id_list: POINT_IDS_COMM, ps_key_list: [commDevice.psKey], curPage: 1, size: 10
             }, creds.secretKey);
         }
-
-        return res.json({ ...data, _curl: curl });
+        logDebug('/commmodule response (truncated):', JSON.stringify(data).slice(0, 500));
+        return res.json(data);
     } catch (err) {
-        console.error('[ERROR] /api/commmodule crashed:', err);
+        logError('/api/commmodule crashed:', err);
         return res.status(500).json({ error: err.message, stack: err.stack });
     }
 });

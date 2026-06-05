@@ -22,5 +22,6 @@ app.get('*', (req, res) => {
 });
 
 app.listen(PORT, () => {
-    console.log(`[INFO] Sungrow Power Plant server running on port ${PORT}`);
+    const level = (process.env.LOG_LEVEL || 'info').toUpperCase();
+    console.log(`[INFO] Sungrow Power Plant server running on port ${PORT} (log_level=${level})`);
 });
