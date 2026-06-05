@@ -6,7 +6,7 @@ createApp({
     setup() {
 
         // ── State ─────────────────────────────────────────────────────────────
-        const activeTab       = ref('power-station');
+        const activeTab       = ref(null);
         const tabs = [
             { id: 'power-station', label: '⚡ Power Station'        },
             { id: 'devices',       label: '🔌 Device List'          },
@@ -16,6 +16,159 @@ createApp({
             { id: 'meter',         label: '🔢 Meter'                 },
             { id: 'debug',         label: '🛠 Debug'                 }
         ];
+
+        function openPanel(id) { activeTab.value = id; }
+        function closePanel()  { activeTab.value = null; }
+
+        // ── Image hotspot positioning ─────────────────────────────────────────
+        // The image uses object-fit:contain so it gets letterboxed inside the
+        // container.  We must compute the actual rendered image rect and express
+        // hotspot positions as % of THAT rect, then convert to px for placement.
+        //
+        // IMG_W / IMG_H = native image dimensions
+        const IMG_W = 1536, IMG_H = 1024;
+
+        // Hotspot definitions: [id, x%, y%, w%, h%] — % of native image size
+        // Pixel coords provided (top-left → bottom-right on 1536×1024):
+        //   Power Station       (38,830)–(281,967)
+        //   Device List        (296,830)–(522,967)
+        //   Battery            (537,830)–(756,967)
+        //   Energy Storage     (770,830)–(998,967)
+        //   Communication Mod (1012,830)–(1258,967)
+        //   Meter             (1272,830)–(1501,967)
+        //
+        // Formula: x% = x1/1536*100, y% = y1/1024*100,
+        //          w% = (x2-x1)/1536*100, h% = (y2-y1)/1024*100
+        const HOTSPOT_DEFS = [
+            // id                x%      y%      w%      h%
+            ['power-station',   2.47,  81.05,  15.82,  13.38],
+            ['devices',        19.27,  81.05,  14.71,  13.38],
+            ['battery',        34.96,  81.05,  14.26,  13.38],
+            ['ess',            50.13,  81.05,  14.84,  13.38],
+            ['commmodule',     65.89,  81.05,  16.02,  13.38],
+            ['meter',          82.81,  81.05,  14.91,  13.38],
+        ];
+
+        // Overlay value definitions: [id, x%, y%, w%, h%] — % of native image (1536×1024)
+        // Pixel coords (top-left → bottom-right on 1536×1024):
+        //   weather          (153,750)–(340,803)   Open-Meteo, geocoded from station location
+        //   energyToday      (492,750)–(702,803)   stations[0].today_energy
+        //   feedIn           (869,750)–(1063,803)  ESS point 13122 Feed-in Energy Today
+        //   energyPurchased (1236,750)–(1471,803)  ESS point 13147 Energy Purchased Today
+        //   loadPower        (500,590)–(670,650)   ESS point 13119 Load Power
+        //   feedInPower      (394,328)–(495,367)   ESS point 13121 Feed-in Power
+        //   string1          (655,200)–(690,245)   ESS MPPT1 V×I (points 13001, 13002)
+        //   string2          (805,200)–(950,245)   ESS MPPT2 V×I (points 13105, 13106)
+        //   battDischarge   (1010,280)–(1130,330)  ESS point 13150 Battery Discharging Power
+        //   battCharge      (1160,280)–(1280,330)  ESS point 13126 Battery Charging Power
+        //   battLevel       (1325,160)–(1475,215)  ESS point 13141 Battery Level (SOC)
+        const OVERLAY_DEFS = [
+            // id                   x%      y%      w%      h%
+            ['weather',            9.96,  73.24,  12.17,   5.18],
+            ['energyToday',       32.03,  73.24,  13.67,   5.18],
+            ['feedIn',            56.58,  73.24,  12.63,   5.18],
+            ['energyPurchased',   80.47,  73.24,  15.30,   5.18],
+            ['loadPower',         32.55,  57.62,  11.07,   5.86],
+            ['feedInPower',       25.65,  32.03,   6.58,   3.81],
+            ['string1',           36.46,  19.53,   8.46,   4.39],
+            ['string2',           52.41,  19.53,   9.44,   4.39],
+            ['battDischarge',     65.76,  27.34,   7.81,   4.88],
+            ['battCharge',        75.52,  27.34,   7.81,   4.88],
+            ['battLevel',         86.26,  15.63,   9.77,   5.37],
+        ];
+
+        // Reactive computed style objects for each hotspot
+        const imgRect  = ref({ left:0, top:0, width:1, height:1 });
+
+        function recalcImgRect() {
+            const el = document.querySelector('.home-bg');
+            if (!el) return;
+            const cont = el.parentElement.getBoundingClientRect();
+            // Reproduce object-fit:contain math
+            const contW = cont.width, contH = cont.height;
+            const scale = Math.min(contW / IMG_W, contH / IMG_H);
+            const rW = IMG_W * scale, rH = IMG_H * scale;
+            imgRect.value = {
+                left:   (contW - rW) / 2,
+                top:    (contH - rH) / 2,
+                width:  rW,
+                height: rH,
+            };
+        }
+
+        function hotspotStyle(def) {
+            const [, xp, yp, wp, hp] = def;
+            const r = imgRect.value;
+            return {
+                left:   (r.left   + r.width  * xp / 100) + 'px',
+                top:    (r.top    + r.height * yp / 100) + 'px',
+                width:  (r.width  * wp / 100) + 'px',
+                height: (r.height * hp / 100) + 'px',
+            };
+        }
+
+        // Same calculation, reused for overlay labels
+        function overlayStyle(def) { return hotspotStyle(def); }
+
+        // Position the overlay bar flush with the left edge of the rendered image
+        const overlayBarStyle = computed(() => ({
+            left: (imgRect.value.left + 12) + 'px',
+            top:  (imgRect.value.top  + 12) + 'px',
+        }));
+
+        // ── Calibration helpers ───────────────────────────────────────────────
+        const calibMode     = ref(false);
+        const calibX        = ref(0);
+        const calibY        = ref(0);
+        const coordsVisible = ref(false);
+
+        function trackCoords(e) {
+            const r = imgRect.value;
+            const rect = e.currentTarget.getBoundingClientRect();
+            const px = e.clientX - rect.left - r.left;
+            const py = e.clientY - rect.top  - r.top;
+            calibX.value = (px / r.width  * 100).toFixed(2);
+            calibY.value = (py / r.height * 100).toFixed(2);
+            coordsVisible.value = true;
+        }
+
+        const currentTabLabel = computed(() => tabs.find(t => t.id === activeTab.value)?.label ?? '');
+
+        const activeLoading = computed(() => {
+            switch (activeTab.value) {
+                case 'power-station': return stationsLoading.value;
+                case 'devices':       return devicesLoading.value;
+                case 'battery':       return battLoading.value;
+                case 'ess':           return essLoading.value;
+                case 'commmodule':    return commLoading.value;
+                case 'meter':         return meterLoading.value;
+                default:              return false;
+            }
+        });
+
+        const activeTimestamp = computed(() => {
+            switch (activeTab.value) {
+                case 'power-station': return stationTimestamp.value;
+                case 'devices':       return devicesTimestamp.value;
+                case 'battery':       return battTimestamp.value;
+                case 'ess':           return essTimestamp.value;
+                case 'commmodule':    return commTimestamp.value;
+                case 'meter':         return meterTimestamp.value;
+                default:              return '';
+            }
+        });
+
+        function refreshActive() {
+            switch (activeTab.value) {
+                case 'power-station': return fetchStations();
+                case 'devices':       return fetchDevices();
+                case 'battery':       return fetchBattery();
+                case 'ess':           return fetchEss();
+                case 'commmodule':    return fetchCommModule();
+                case 'meter':         return fetchMeter();
+                default:              return refresh();
+            }
+        }
 
         const connected       = ref(false);
         const missingCreds    = ref([]);
@@ -389,6 +542,63 @@ createApp({
             return rows;
         }
 
+        // Returns grouped { title, items[] } structure (same shape as battMetrics/essMetrics)
+        function deviceGroups(d) {
+            const fw = d.firmware_version_info ?? {};
+            const fwLabels = {
+                m_version:      'Comm. Software',
+                system_version: 'Comm. Hardware',
+                lcd_version:    'ARM Software',
+                mdsp_version:   'MDSP',
+                sdsp_version:   'SDSP',
+                pvd_version:    'String Monitor',
+                bat_version:    'BMS Unit',
+                cpld_version:   'CPLD',
+                temp_version:   'Temp Board',
+            };
+            const fwItems = Object.entries(fwLabels)
+                .filter(([k]) => fw[k])
+                .map(([k, lbl]) => ({ label: lbl, value: fw[k] }));
+
+            const groups = [
+                {
+                    title: '📋 Identity',
+                    items: [
+                        { label: 'Name',          value: d.device_name           ?? '—' },
+                        { label: 'Type',          value: d.type_name             ?? '—' },
+                        { label: 'Model',         value: d.device_model_code     ?? '—' },
+                        { label: 'Manufacturer',  value: d.factory_name          ?? '—' },
+                        { label: 'Serial No.',    value: d.device_sn             ?? '—' },
+                        { label: 'Comm. SN',      value: d.communication_dev_sn  ?? '—' },
+                    ]
+                },
+                {
+                    title: '🔗 System',
+                    items: [
+                        { label: 'Device Type',   value: d.device_type  ?? '—' },
+                        { label: 'Channel ID',    value: d.chnnl_id     ?? '—' },
+                        { label: 'Device Code',   value: d.device_code  ?? '—' },
+                        { label: 'Plant ID',      value: d.ps_id        ?? '—' },
+                        { label: 'ps_key',        value: d.ps_key       ?? '—' },
+                        { label: 'UUID',          value: d.uuid         ?? '—' },
+                    ]
+                },
+                {
+                    title: '📊 Status',
+                    items: [
+                        { label: 'Fault',        value: faultStatus(d.dev_fault_status) },
+                        { label: 'Deploy',       value: deployStatus(d.dev_status) },
+                        { label: 'Claim',        value: claimStatus(d.rel_state) },
+                        { label: 'Commissioned', value: d.rel_time ?? '—' },
+                    ]
+                },
+            ];
+            if (fwItems.length > 0) {
+                groups.push({ title: '💾 Firmware', items: fwItems });
+            }
+            return groups;
+        }
+
         // Format Wh/varh values as kWh/kvarh when value > 100
         function formatEnergy(raw, unit) {
             const num = parseFloat(raw);
@@ -432,8 +642,126 @@ createApp({
             ];
         }
 
+        // Returns grouped { title, items[] } structure (same shape as essMetrics)
+        function stationGroups(s) {
+            return [
+                {
+                    title: '⚡ Live Power',
+                    items: [
+                        { label: 'Current Power',  value: s.curr_power?.value    != null ? `${s.curr_power.value} W`    : '—' },
+                        { label: "Today's Energy", value: s.today_energy?.value  != null ? `${s.today_energy.value} kWh`: '—' },
+                        { label: 'Total Energy',   value: s.total_energy?.value  != null ? `${s.total_energy.value} kWh`: '—' },
+                    ]
+                },
+                {
+                    title: '🏭 Plant Info',
+                    items: [
+                        { label: 'Location',   value: s.ps_location  ?? '—' },
+                        { label: 'Capacity',   value: s.total_capcity?.value != null ? `${s.total_capcity.value} ${s.total_capcity.unit}` : '—' },
+                        { label: 'Installed',  value: s.install_date?.split(' ')[0] ?? '—' },
+                        { label: 'Plant ID',   value: s.ps_id        ?? '—' },
+                    ]
+                },
+                {
+                    title: '📊 Status',
+                    items: [
+                        { label: 'Fault Status', value: faultLabel[s.ps_fault_status] ?? '—' },
+                        { label: 'Grid',         value: s.grid_connection_status === 1 ? '🔌 Grid-connected' : '🔌 Not grid-connected' },
+                        { label: 'Total Income', value: s.total_income?.value != null ? `${s.total_income.value} CNY` : '—' },
+                    ]
+                },
+            ];
+        }
+
         // ── Base URL — works both direct and behind HA Ingress prefix ─────────
         const BASE = window.location.pathname.replace(/\/[^/]*$/, '');
+
+        // ── Overlay state ─────────────────────────────────────────────────────
+        // Raw ESS point map, updated every time fetchEss() runs
+        const essPointMap = ref({});
+
+        // Weather state (from Open-Meteo, no API key needed)
+        const weatherIcon  = ref('');
+        const weatherTemp  = ref('');
+
+        // WMO weather interpretation codes → emoji
+        const WMO_ICONS = {
+            0:'☀️', 1:'🌤️', 2:'⛅', 3:'☁️',
+            45:'🌫️', 48:'🌫️',
+            51:'🌦️', 53:'🌦️', 55:'🌧️',
+            61:'🌧️', 63:'🌧️', 65:'🌧️',
+            71:'❄️', 73:'❄️', 75:'❄️', 77:'❄️',
+            80:'🌦️', 81:'🌦️', 82:'🌧️',
+            85:'🌨️', 86:'🌨️',
+            95:'⛈️', 96:'⛈️', 99:'⛈️',
+        };
+
+        async function fetchWeather(lat, lon) {
+            try {
+                const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weathercode&timezone=auto`;
+                const res  = await fetch(url);
+                const data = await res.json();
+                const code  = data?.current?.weathercode;
+                const temp  = data?.current?.temperature_2m;
+                weatherIcon.value = WMO_ICONS[code] ?? '🌡️';
+                weatherTemp.value = temp != null ? `${Math.round(temp)}°C` : '';
+            } catch (_) {
+                weatherIcon.value = '🌡️';
+                weatherTemp.value = '';
+            }
+        }
+
+        // Derive all overlay texts from reactive state
+        function formatW(rawVal) {
+            if (rawVal === undefined || rawVal === null || rawVal === '') return null;
+            const n = parseFloat(rawVal);
+            if (isNaN(n)) return null;
+            if (Math.abs(n) >= 1000) return `${(n / 1000).toFixed(2)} kW`;
+            return `${Math.round(n)} W`;
+        }
+        function formatWh(rawVal) {
+            if (rawVal === undefined || rawVal === null || rawVal === '') return null;
+            const n = parseFloat(rawVal);
+            if (isNaN(n)) return null;
+            if (Math.abs(n) >= 1000000) return `${(n / 1000000).toFixed(2)} MWh`;
+            if (Math.abs(n) >= 1000)    return `${(n / 1000).toFixed(2)} kWh`;
+            return `${Math.round(n)} Wh`;
+        }
+        function formatPct(rawVal) {
+            if (rawVal === undefined || rawVal === null || rawVal === '') return null;
+            const n = parseFloat(rawVal);
+            if (isNaN(n)) return null;
+            return `${(n * 100).toFixed(1)} %`;
+        }
+
+        const overlayValues = computed(() => {
+            const pm = essPointMap.value;
+            const s0 = stations.value[0];
+
+            // MPPT strings: V × I (points 13001/13002, 13105/13106)
+            const str1 = (pm['13001'] != null && pm['13002'] != null)
+                ? formatW(parseFloat(pm['13001']) * parseFloat(pm['13002']))
+                : null;
+            const str2 = (pm['13105'] != null && pm['13106'] != null)
+                ? formatW(parseFloat(pm['13105']) * parseFloat(pm['13106']))
+                : null;
+
+            return {
+                weather:         (weatherIcon.value && weatherTemp.value)
+                                    ? `${weatherIcon.value} ${weatherTemp.value}` : null,
+                energyToday:     s0?.today_energy?.value  != null
+                                    ? `${s0.today_energy.value} kWh` : null,
+                feedIn:          formatWh(pm['13122']),
+                energyPurchased: formatWh(pm['13147']),
+                loadPower:       formatW(pm['13119']),
+                feedInPower:     formatW(pm['13121']),
+                string1:         str1,
+                string2:         str2,
+                battDischarge:   formatW(pm['13150']),
+                battCharge:      formatW(pm['13126']),
+                battLevel:       formatPct(pm['13141']),
+            };
+        });
 
         // ── API calls (via Express proxy) ─────────────────────────────────────
         async function checkStatus() {
@@ -477,6 +805,15 @@ createApp({
                 } else {
                     stations.value         = data?.result_data?.pageList ?? [];
                     stationTimestamp.value = new Date().toLocaleTimeString();
+                    // Trigger weather fetch from first station's coordinates
+                    const s0 = stations.value[0];
+                    if (s0) {
+                        const lat = s0.latitude  ?? s0.lat;
+                        const lon = s0.longitude ?? s0.lon ?? s0.lng;
+                        if (lat != null && lon != null) {
+                            fetchWeather(lat, lon);
+                        }
+                    }
                 }
             } catch (err) {
                 stationError.value    = err.message;
@@ -606,7 +943,8 @@ createApp({
                 for (const [key, val] of Object.entries(devicePoint)) {
                     if (/^p\d+$/.test(key)) pointMap[key.slice(1)] = String(val);
                 }
-                essStatus.value = decodeOperatingStatus(pointMap['13146']);
+                essStatus.value   = decodeOperatingStatus(pointMap['13146']);
+                essPointMap.value = pointMap; // expose for overlay computed
                 const PERCENT_IDS = new Set(['13141','13142','13172','13144']);
                 essMetrics.value = ESS_GROUPS.map(group => ({
                     title: group.title,
@@ -765,12 +1103,22 @@ createApp({
 
         // ── Init + polling ────────────────────────────────────────────────────
         onMounted(async () => {
+            recalcImgRect();
+            window.addEventListener('resize', recalcImgRect);
+            // Re-run after image fully loads (may be cached but fire anyway)
+            const bgImg = document.querySelector('.home-bg');
+            if (bgImg) bgImg.addEventListener('load', recalcImgRect);
             await refresh();
             setInterval(refresh, 5 * 60 * 1000);
         });
 
         return {
             activeTab, tabs,
+            openPanel, closePanel, refreshActive,
+            currentTabLabel, activeLoading, activeTimestamp,
+            calibMode, calibX, calibY, coordsVisible, trackCoords,
+            HOTSPOT_DEFS, hotspotStyle, overlayBarStyle,
+            OVERLAY_DEFS, overlayStyle, overlayValues,
             connected, missingCreds,
             statusDotClass, statusLabel,
             stations, stationsLoading, stationError, stationTimestamp, stationResponse,
@@ -780,8 +1128,8 @@ createApp({
             commMetrics, commLoading, commError, commTimestamp, commResponse, commCurl,
             meterMetrics, meterLoading, meterError, meterTimestamp, meterResponse, meterCurl,
             loginResponse, loginTimestamp,
-            stationMetrics,
-            deviceFields, faultClass, faultStatus,
+            stationMetrics, stationGroups,
+            deviceFields, deviceGroups, faultClass, faultStatus,
             fetchStations, fetchDevices, fetchBattery, fetchEss, fetchCommModule, fetchMeter, refresh
         };
     }

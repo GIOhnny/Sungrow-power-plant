@@ -1,24 +1,28 @@
 /* ── CSS variables ── */
 :root {
-    --bg:           #0d0d0d;
-    --bg-surface:   #141414;
-    --bg-card:      #1a1a1a;
-    --bg-card-alt:  #1f1f1f;
-    --border:       #2a2a2a;
-    --border-glow:  rgba(255, 100, 0, 0.35);
+    --bg:           #07090f;
+    --bg-surface:   #0d1117;
+    --bg-card:      #121820;
+    --bg-card-alt:  #161e28;
+    --border:       #1e2d3d;
+    --border-glow:  rgba(0, 210, 255, 0.35);
 
-    --neon:         #ff6400;
-    --neon-bright:  #ff8c00;
-    --neon-dim:     rgba(255, 100, 0, 0.15);
-    --neon-glow:    0 0 8px #ff6400, 0 0 20px rgba(255,100,0,0.4);
-    --neon-glow-sm: 0 0 6px rgba(255,100,0,0.6);
+    --neon:         #00d2ff;
+    --neon-bright:  #40e8ff;
+    --neon-dim:     rgba(0, 210, 255, 0.13);
+    --neon-glow:    0 0 8px #00d2ff, 0 0 22px rgba(0,210,255,0.45);
+    --neon-glow-sm: 0 0 6px rgba(0,210,255,0.65);
 
-    --text:         #e8e8e8;
-    --text-muted:   #888;
-    --text-dim:     #555;
+    --blue:         #3a8eff;
+    --blue-dim:     rgba(58, 142, 255, 0.15);
+    --blue-glow:    0 0 8px #3a8eff, 0 0 18px rgba(58,142,255,0.35);
 
-    --green:        #39ff14;
-    --green-glow:   0 0 6px #39ff14;
+    --text:         #ddeeff;
+    --text-muted:   #7a9ab5;
+    --text-dim:     #3d5a70;
+
+    --green:        #00ff9f;
+    --green-glow:   0 0 6px #00ff9f;
     --red:          #ff2a2a;
     --red-glow:     0 0 6px #ff2a2a;
 }
@@ -43,7 +47,7 @@ header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    box-shadow: 0 2px 20px rgba(255,100,0,0.15);
+    box-shadow: 0 2px 20px rgba(0,210,255,0.12);
 }
 
 .header-brand {
@@ -117,7 +121,7 @@ header {
 }
 
 .btn-retry:hover  { background: var(--neon-dim); box-shadow: var(--neon-glow-sm); }
-.btn-retry:active { background: rgba(255,100,0,0.25); }
+.btn-retry:active { background: rgba(0,210,255,0.22); }
 
 /* ── Main content ── */
 main {
@@ -133,7 +137,7 @@ main {
 .credentials-warning {
     width: 100%;
     max-width: 960px;
-    background: rgba(255, 100, 0, 0.08);
+    background: rgba(0, 210, 255, 0.08);
     border: 1px solid var(--neon);
     color: var(--neon-bright);
     border-radius: 8px;
@@ -151,7 +155,7 @@ main {
     width: 100%;
     max-width: 960px;
     border-bottom: 1px solid var(--neon);
-    box-shadow: 0 1px 10px rgba(255,100,0,0.3);
+    box-shadow: 0 1px 10px rgba(0,210,255,0.25);
 }
 
 .tab-btn {
@@ -174,7 +178,7 @@ main {
     color: var(--neon-bright);
     border-color: var(--neon);
     border-bottom: 1px solid var(--bg-surface);
-    text-shadow: 0 0 8px rgba(255,140,0,0.7);
+    text-shadow: 0 0 8px rgba(64,232,255,0.7);
 }
 
 /* ── Tab panels container ── */
@@ -226,74 +230,44 @@ main {
 .station-list-inner {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 2rem;
 }
 
-.station-card {
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 16px 20px;
+/* One station = heading bar + battery-grid below */
+.station-section {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    transition: border-color 0.2s, box-shadow 0.2s;
+    gap: 0.75rem;
 }
 
-.station-card:hover {
-    border-color: var(--border-glow);
-    box-shadow: 0 0 14px rgba(255,100,0,0.12);
-}
-
-.station-header {
+.station-section-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 12px;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    padding: 0.6rem 1rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border-glow);
+    border-radius: 10px;
+}
+
+.station-section-left {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
 }
 
 .station-name {
     font-size: 1rem;
     font-weight: 700;
     color: var(--neon-bright);
-    text-shadow: 0 0 6px rgba(255,140,0,0.5);
+    text-shadow: 0 0 6px rgba(64,232,255,0.45);
 }
 
 .station-location {
-    font-size: 0.83rem;
+    font-size: 0.78rem;
     color: var(--text-muted);
-}
-
-.station-metrics {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-    gap: 8px 12px;
-}
-
-.metric {
-    display: flex;
-    flex-direction: column;
-    background: var(--bg-card-alt);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 8px 12px;
-    transition: border-color 0.2s;
-}
-
-.metric:hover { border-color: var(--border-glow); }
-
-.metric-label {
-    font-size: 0.68rem;
-    color: var(--text-dim);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    margin-bottom: 3px;
-}
-
-.metric-value {
-    font-size: 0.9rem;
-    font-weight: 600;
-    color: var(--text);
 }
 
 .station-status {
@@ -328,7 +302,7 @@ main {
 }
 
 .response-header {
-    background: rgba(255,100,0,0.12);
+    background: rgba(0,210,255,0.10);
     border-bottom: 1px solid var(--border-glow);
     color: var(--neon-bright);
     padding: 10px 16px;
@@ -341,7 +315,7 @@ main {
     font-weight: 700;
     font-size: 0.88rem;
     letter-spacing: 0.5px;
-    text-shadow: 0 0 6px rgba(255,140,0,0.5);
+    text-shadow: 0 0 6px rgba(64,232,255,0.55);
 }
 
 .response-meta {
@@ -364,9 +338,9 @@ main {
     margin: 0;
 }
 
-/* curl preview block — distinct orange tint */
+/* curl preview block — distinct cyan tint */
 .curl-block {
-    background: rgba(255, 100, 0, 0.07) !important;
+    background: rgba(0, 210, 255, 0.07) !important;
     color: var(--neon-bright) !important;
     border-left: 3px solid var(--neon);
     margin-bottom: 4px !important;
@@ -382,7 +356,7 @@ main {
 .skeleton-line {
     height: 14px;
     border-radius: 6px;
-    background: linear-gradient(90deg, #1f1f1f 25%, #2a2a2a 50%, #1f1f1f 75%);
+    background: linear-gradient(90deg, #0d1420 25%, #182434 50%, #0d1420 75%);
     background-size: 600px 100%;
     animation: shimmer 1.4s infinite linear;
     margin-bottom: 8px;
@@ -401,7 +375,7 @@ main {
 .skeleton-metric {
     height: 58px;
     border-radius: 8px;
-    background: linear-gradient(90deg, #1a1a1a 25%, #252525 50%, #1a1a1a 75%);
+    background: linear-gradient(90deg, #0d1420 25%, #14202e 50%, #0d1420 75%);
     background-size: 600px 100%;
     animation: shimmer 1.4s infinite linear;
 }
@@ -437,43 +411,46 @@ main {
 .device-list {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 2rem;
 }
 
-.device-card {
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 1rem 1.2rem;
-    transition: border-color 0.2s;
-}
-.device-card:hover {
-    border-color: var(--neon);
+/* One device = a heading bar + the battery-grid below it */
+.device-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
 }
 
-.device-header {
+.device-section-header {
     display: flex;
     justify-content: space-between;
-    align-items: flex-start;
-    margin-bottom: 0.85rem;
+    align-items: center;
     gap: 0.75rem;
     flex-wrap: wrap;
+    padding: 0.6rem 1rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border-glow);
+    border-radius: 10px;
 }
-.device-header-left {
+
+.device-section-left {
     display: flex;
     flex-direction: column;
     gap: 0.15rem;
 }
-.device-header-right {
+
+.device-section-right {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
     gap: 0.3rem;
 }
+
 .device-name {
     font-size: 1rem;
-    font-weight: 600;
+    font-weight: 700;
     color: var(--neon-bright);
+    text-shadow: 0 0 6px rgba(64,232,255,0.35);
 }
 .device-model {
     font-size: 0.78rem;
@@ -494,32 +471,9 @@ main {
     font-weight: 600;
     white-space: nowrap;
 }
-.badge-ok   { background: rgba(57,255,20,0.12);  color: var(--green);  border: 1px solid var(--green); }
+.badge-ok   { background: rgba(0,255,159,0.12);  color: var(--green);  border: 1px solid var(--green); }
 .badge-warn { background: rgba(255,193,7,0.12);  color: #ffc107;       border: 1px solid #ffc107; }
 .badge-fault{ background: rgba(255,50,50,0.12);  color: #ff4444;       border: 1px solid #ff4444; }
-
-.device-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.82rem;
-}
-.device-table tr:not(:last-child) td {
-    border-bottom: 1px solid var(--border);
-}
-.device-table td {
-    padding: 0.28rem 0.4rem;
-    vertical-align: top;
-}
-.field-key {
-    color: var(--text-muted);
-    white-space: nowrap;
-    padding-right: 1.2rem;
-    width: 38%;
-}
-.field-val {
-    color: var(--text);
-    word-break: break-all;
-}
 
 /* ── Battery tab ── */
 .battery-status-banner {
@@ -560,6 +514,12 @@ main {
 }
 .battery-group--single {
     max-width: 480px;
+}
+.battery-group--wide {
+    grid-column: span 2;
+}
+@media (max-width: 640px) {
+    .battery-group--wide { grid-column: span 1; }
 }
 .battery-group:hover {
     border-color: var(--neon);
@@ -602,4 +562,310 @@ main {
     color: var(--text);
     text-align: right;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 60%;
+}
+
+/* Inside wide groups let the value wrap freely */
+.battery-group--wide .bm-value {
+    white-space: normal;
+    word-break: break-word;
+    max-width: none;
+    text-overflow: unset;
+    overflow: visible;
+}
+
+/* ═══════════════════════════════════════════════════
+   LAYOUT
+═══════════════════════════════════════════════════ */
+.dashboard {
+    display: flex;
+    flex-direction: column;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: #000;
+}
+
+/* ── Home screen fills the full viewport ── */
+.home-screen {
+    position: relative;
+    flex: 1;
+    overflow: hidden;
+}
+
+.home-bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    object-position: center;
+    z-index: 0;
+    background-color: #000;
+}
+
+/* ── Floating overlay bar — sits on top of the image, aligned to image left edge ── */
+.overlay-bar {
+    position: absolute;
+    /* top & left are set dynamically by JS to match the rendered image rect */
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    background: rgba(7, 9, 15, 0.78);
+    border: 1px solid var(--border-glow);
+    border-radius: 12px;
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 2px 18px rgba(0,0,0,0.55), 0 0 10px rgba(0,210,255,0.12);
+}
+
+.overlay-bar-divider {
+    width: 1px;
+    height: 18px;
+    background: var(--border);
+    margin: 0 4px;
+}
+
+.btn-topbar {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: var(--text-muted);
+    font-size: 0.82rem;
+    padding: 4px 10px;
+    cursor: pointer;
+    transition: border-color 0.2s, color 0.2s, background 0.2s;
+    white-space: nowrap;
+}
+.btn-topbar:hover {
+    border-color: var(--neon);
+    color: var(--neon);
+    background: rgba(0,210,255,0.08);
+}
+.btn-topbar--debug {
+    color: var(--neon);
+}
+.btn-topbar--debug:hover {
+    background: rgba(0,210,255,0.14);
+}
+
+/* ── Credentials warning ── */
+.home-creds-warn {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    background: rgba(180,0,0,0.85);
+    color: #fff;
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-size: 0.82rem;
+    text-align: center;
+    max-width: 90vw;
+}
+
+/* ═══════════════════════════════════════════════════
+   HOTSPOTS  — sized & placed in px by JS
+═══════════════════════════════════════════════════ */
+.hotspot {
+    position: absolute;
+    z-index: 5;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    border-radius: 18px;
+    transition: background 0.15s;
+}
+.hotspot:hover {
+    background: rgba(0, 210, 255, 0.18);
+    outline: 2px solid rgba(0,210,255,0.60);
+}
+.hotspot:active {
+    background: rgba(0, 210, 255, 0.32);
+}
+/* In calibration mode show all hotspots with a visible border */
+.hotspot--calib {
+    outline: 2px dashed rgba(0,210,255,0.75) !important;
+    background: rgba(0,210,255,0.10) !important;
+}
+
+.hs-ripple {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+/* ═══════════════════════════════════════════════════
+   DATA OVERLAYS — text labels over image areas
+═══════════════════════════════════════════════════ */
+.img-overlay {
+    position: absolute;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    font-family: 'Segoe UI', Arial, sans-serif;
+    font-size: clamp(0.9rem, 1.6vw, 1.25rem);
+    font-weight: 700;
+    color: #ffffff;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.85), 0 0 8px rgba(0,0,0,0.6);
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    /* subtle backing so text is legible over any image colour */
+    background: rgba(0, 0, 0, 0.28);
+    border-radius: 6px;
+    padding: 0 4px;
+    line-height: 1.2;
+}
+
+/* Weather box — same size, just add letter spacing for the emoji gap */
+.img-overlay--weather {
+    letter-spacing: 0.03em;
+}
+
+/* Battery level — make the % stand out */
+.img-overlay--battLevel {
+    color: var(--neon-bright);
+    text-shadow: 0 0 8px rgba(0,210,255,0.7), 0 1px 4px rgba(0,0,0,0.85);
+}
+
+/* Real-time power values — cyan tint */
+.img-overlay--loadPower,
+.img-overlay--feedInPower,
+.img-overlay--string1,
+.img-overlay--string2,
+.img-overlay--battDischarge,
+.img-overlay--battCharge {
+    color: var(--neon);
+    text-shadow: 0 0 6px rgba(0,210,255,0.55), 0 1px 3px rgba(0,0,0,0.9);
+}
+
+/* ═══════════════════════════════════════════════════
+   CALIBRATION OVERLAY
+═══════════════════════════════════════════════════ */
+.calib-hint {
+    position: absolute;
+    bottom: 6px;
+    right: 10px;
+    z-index: 20;
+    font-size: 1.1rem;
+    color: rgba(255,255,255,0.5);
+    cursor: pointer;
+    -webkit-user-select: none;
+    user-select: none;
+    transition: color 0.2s;
+}
+.calib-hint:hover { color: var(--neon); }
+
+.calib-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 15;
+    pointer-events: none;
+}
+.calib-coords {
+    position: absolute;
+    bottom: 28px;
+    right: 10px;
+    background: rgba(0,0,0,0.75);
+    color: var(--neon);
+    font-size: 0.78rem;
+    font-family: monospace;
+    padding: 3px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--neon);
+    pointer-events: none;
+}
+
+/* ═══════════════════════════════════════════════════
+   SLIDE-UP PANEL OVERLAY
+═══════════════════════════════════════════════════ */
+.panel-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.panel-overlay-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 20px 10px;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border);
+    box-shadow: 0 2px 16px rgba(0,210,255,0.12);
+    flex-shrink: 0;
+}
+
+.panel-overlay-title {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--text);
+}
+
+.panel-overlay-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.btn-close {
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text-muted);
+    font-size: 1rem;
+    width: 34px;
+    height: 34px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: border-color 0.2s, color 0.2s;
+}
+.btn-close:hover {
+    border-color: var(--neon);
+    color: var(--neon);
+}
+
+.panel-overlay-meta {
+    font-size: 0.75rem;
+    color: var(--text-dim);
+    padding: 4px 20px 2px;
+    background: var(--bg-surface);
+    flex-shrink: 0;
+}
+
+.panel-overlay-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+}
+
+/* ── Slide-up animation ── */
+.panel-slide-enter-active {
+    animation: slideUp 0.32s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.panel-slide-leave-active {
+    animation: slideDown 0.25s ease-in;
+}
+@keyframes slideUp {
+    from { transform: translateY(100%); opacity: 0.4; }
+    to   { transform: translateY(0);    opacity: 1;   }
+}
+@keyframes slideDown {
+    from { transform: translateY(0);    opacity: 1;   }
+    to   { transform: translateY(100%); opacity: 0;   }
 }
