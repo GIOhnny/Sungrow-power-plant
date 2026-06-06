@@ -140,15 +140,19 @@ rest:
 Sungrow-power-plant/
 ├── Dockerfile          # Add-on container definition
 ├── config.yaml         # Home Assistant add-on manifest
-├── run.sh              # Entrypoint: validates config, generates config.js, starts server
+├── run.sh              # Entrypoint: validates config, starts server
 ├── apparmor.txt        # AppArmor security profile
 ├── icon.png            # Add-on icon (250×250)
 ├── logo.png            # Add-on logo
-└── www/
-    ├── index.html      # Main dashboard page
-    ├── style.css       # Styles
-    ├── app.js          # API calls & UI logic
-    └── config.js       # ⚙️ Generated at runtime — never committed
+├── public/
+│   ├── index.html      # Main dashboard page
+│   ├── style.css       # Styles
+│   ├── app.js          # API calls & UI logic
+│   └── images/         # Background image assets
+└── server/
+    ├── server.js       # Express server entry
+    └── routes/
+        └── api.js      # API proxy routes + HA state endpoint
 ```
 
 ---

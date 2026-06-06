@@ -178,25 +178,18 @@ createApp({
         const stationsLoading = ref(false);
         const stationError    = ref('');
         const stationTimestamp= ref('');
-        const stationResponse = ref('');
-
-        const loginResponse   = ref('');
-        const loginTimestamp  = ref('');
 
         // ── Devices state ─────────────────────────────────────────────────────
         const devices          = ref([]);
         const devicesLoading   = ref(false);
         const devicesError     = ref('');
         const devicesTimestamp = ref('');
-        const devicesResponse  = ref('');
 
         // ── ESS (Energy Storage System) state ────────────────────────────────
         const essMetrics   = ref([]);
         const essLoading   = ref(false);
         const essError     = ref('');
         const essTimestamp = ref('');
-        const essResponse  = ref('');
-        const essCurl      = ref('');
         const essStatus    = ref('');
 
         // ── Battery (device_type 43) state ────────────────────────────────────
@@ -204,8 +197,6 @@ createApp({
         const battLoading   = ref(false);
         const battError     = ref('');
         const battTimestamp = ref('');
-        const battResponse  = ref('');
-        const battCurl      = ref('');
 
         const BATTERY_DEVICE_POINTS = {
             '58601': { label: 'Battery Voltage',                    unit: 'V'  },
@@ -401,8 +392,6 @@ createApp({
         const commLoading   = ref(false);
         const commError     = ref('');
         const commTimestamp = ref('');
-        const commResponse  = ref('');
-        const commCurl      = ref('');
 
         const COMM_POINTS = {
             '23001': { label: 'Wireless Signal Strength', unit: ''   },
@@ -416,8 +405,6 @@ createApp({
         const meterLoading   = ref(false);
         const meterError     = ref('');
         const meterTimestamp = ref('');
-        const meterResponse  = ref('');
-        const meterCurl      = ref('');
 
         const METER_POINTS = {
             // Real-time measurements
@@ -502,47 +489,6 @@ createApp({
         function claimStatus(val) {
             return val === 1 ? 'Claimed' : val === 0 ? 'Unclaimed' : val ?? '—';
         }
-        // Returns ordered list of { label, value } rows for the device card
-        function deviceFields(d) {
-            const rows = [
-                { label: 'Device Name',    value: d.device_name        ?? '—' },
-                { label: 'Type',           value: d.type_name          ?? '—' },
-                { label: 'Model',          value: d.device_model_code  ?? '—' },
-                { label: 'Manufacturer',   value: d.factory_name       ?? '—' },
-                { label: 'Serial Number',  value: d.device_sn          ?? '—' },
-                { label: 'Comm. SN',       value: d.communication_dev_sn ?? '—' },
-                { label: 'Device Type',    value: d.device_type        ?? '—' },
-                { label: 'Channel ID',     value: d.chnnl_id           ?? '—' },
-                { label: 'Device Code',    value: d.device_code        ?? '—' },
-                { label: 'Plant ID',       value: d.ps_id              ?? '—' },
-                { label: 'ps_key',         value: d.ps_key             ?? '—' },
-                { label: 'Fault Status',   value: faultStatus(d.dev_fault_status) },
-                { label: 'Deploy Status',  value: deployStatus(d.dev_status) },
-                { label: 'Claim Status',   value: claimStatus(d.rel_state) },
-                { label: 'Commissioned',   value: d.rel_time           ?? '—' },
-                { label: 'UUID',           value: d.uuid               ?? '—' },
-            ];
-            // Firmware versions — only show populated fields
-            const fw = d.firmware_version_info;
-            if (fw) {
-                const fwLabels = {
-                    m_version:      'FW: Comm. Software',
-                    system_version: 'FW: Comm. Hardware',
-                    lcd_version:    'FW: ARM Software',
-                    mdsp_version:   'FW: MDSP',
-                    sdsp_version:   'FW: SDSP',
-                    pvd_version:    'FW: String Monitor',
-                    bat_version:    'FW: BMS Unit',
-                    cpld_version:   'FW: CPLD',
-                    temp_version:   'FW: Temp Board',
-                };
-                for (const [key, lbl] of Object.entries(fwLabels)) {
-                    if (fw[key]) rows.push({ label: lbl, value: fw[key] });
-                }
-            }
-            return rows;
-        }
-
         // Returns grouped { title, items[] } structure (same shape as battMetrics/essMetrics)
         function deviceGroups(d) {
             const fw = d.firmware_version_info ?? {};
@@ -629,19 +575,6 @@ createApp({
 
         // ── Fault / grid helpers ──────────────────────────────────────────────
         const faultLabel = { 1: '🔴 Fault', 2: '⚠️ Alarm', 3: '✅ Normal' };
-
-        function stationMetrics(s) {
-            return [
-                { label: 'Current Power',  value: s.curr_power?.value    != null ? `${s.curr_power.value} W`    : '—' },
-                { label: "Today's Energy", value: s.today_energy?.value  != null ? `${s.today_energy.value} kWh`: '—' },
-                { label: 'Total Energy',   value: s.total_energy?.value  != null ? `${s.total_energy.value} kWh`: '—' },
-                { label: 'Capacity',       value: s.total_capcity?.value != null ? `${s.total_capcity.value} ${s.total_capcity.unit}` : '—' },
-                { label: 'Total Income',   value: s.total_income?.value  != null ? `${s.total_income.value} CNY`: '—' },
-                { label: 'Fault Status',   value: faultLabel[s.ps_fault_status] ?? '—' },
-                { label: 'Grid',           value: s.grid_connection_status === 1 ? '🔌 Grid-connected' : '🔌 Not grid-connected' },
-                { label: 'Installed',      value: s.install_date?.split(' ')[0] ?? '—' }
-            ];
-        }
 
         // Returns grouped { title, items[] } structure (same shape as essMetrics)
         function stationGroups(s) {
@@ -778,25 +711,22 @@ createApp({
             try {
                 const res  = await fetch(`${BASE}/api/status`);
                 const text = await res.text();
-                loginTimestamp.value = new Date().toLocaleTimeString();
                 let data;
                 try {
                     data = JSON.parse(text);
                 } catch (_) {
-                    loginResponse.value = text.slice(0, 2000);
-                    connected.value     = false;
+                    connected.value = false;
                     return;
                 }
-                connected.value      = data.connected;
-                missingCreds.value   = data.missing ?? [];
-                loginResponse.value  = JSON.stringify(data.raw ?? data, null, 2);
+                connected.value    = data.connected;
+                missingCreds.value = data.missing ?? [];
             } catch (err) {
-                connected.value     = false;
-                loginResponse.value = JSON.stringify({ error: err.message }, null, 2);
+                connected.value = false;
             }
         }
 
-        async function fetchStations() {            stationsLoading.value = true;
+        async function fetchStations() {
+            stationsLoading.value = true;
             stationError.value    = '';
             try {
                 const res  = await fetch(`${BASE}/api/stations`);
@@ -805,11 +735,9 @@ createApp({
                 try {
                     data = JSON.parse(text);
                 } catch (_) {
-                    stationError.value    = 'Server returned non-JSON response';
-                    stationResponse.value = text.slice(0, 2000);
+                    stationError.value = 'Server returned non-JSON response';
                     return;
                 }
-                stationResponse.value  = JSON.stringify(data, null, 2);
                 if (!res.ok) {
                     stationError.value = data?.error ?? `HTTP ${res.status}`;
                 } else {
@@ -826,8 +754,7 @@ createApp({
                     }
                 }
             } catch (err) {
-                stationError.value    = err.message;
-                stationResponse.value = JSON.stringify({ error: err.message }, null, 2);
+                stationError.value = err.message;
             } finally {
                 stationsLoading.value = false;
             }
@@ -841,11 +768,9 @@ createApp({
                 const text = await res.text();
                 let data;
                 try { data = JSON.parse(text); } catch (_) {
-                    devicesError.value    = 'Server returned non-JSON response';
-                    devicesResponse.value = text.slice(0, 2000);
+                    devicesError.value = 'Server returned non-JSON response';
                     return;
                 }
-                devicesResponse.value = JSON.stringify(data, null, 2);
                 if (!res.ok) {
                     devicesError.value = data?.error ?? `HTTP ${res.status}`;
                 } else {
@@ -853,8 +778,7 @@ createApp({
                     devicesTimestamp.value = new Date().toLocaleTimeString();
                 }
             } catch (err) {
-                devicesError.value    = err.message;
-                devicesResponse.value = JSON.stringify({ error: err.message }, null, 2);
+                devicesError.value = err.message;
             } finally {
                 devicesLoading.value = false;
             }
@@ -868,12 +792,9 @@ createApp({
                 const text = await res.text();
                 let data;
                 try { data = JSON.parse(text); } catch (_) {
-                    battError.value    = 'Server returned non-JSON response';
-                    battResponse.value = text.slice(0, 2000);
+                    battError.value = 'Server returned non-JSON response';
                     return;
                 }
-                battResponse.value = JSON.stringify(data, null, 2);
-                battCurl.value     = data._curl ?? '';
                 if (!res.ok) {
                     battError.value = data?.error ?? `HTTP ${res.status}`;
                     return;
@@ -915,8 +836,7 @@ createApp({
                 })).filter(g => g.items.length > 0);
                 battTimestamp.value = new Date().toLocaleTimeString();
             } catch (err) {
-                battError.value    = err.message;
-                battResponse.value = JSON.stringify({ error: err.message }, null, 2);
+                battError.value = err.message;
             } finally {
                 battLoading.value = false;
             }
@@ -930,12 +850,9 @@ createApp({
                 const text = await res.text();
                 let data;
                 try { data = JSON.parse(text); } catch (_) {
-                    essError.value    = 'Server returned non-JSON response';
-                    essResponse.value = text.slice(0, 2000);
+                    essError.value = 'Server returned non-JSON response';
                     return;
                 }
-                essResponse.value = JSON.stringify(data, null, 2);
-                essCurl.value     = data._curl ?? '';
                 if (!res.ok) {
                     essError.value = data?.error ?? `HTTP ${res.status}`;
                     return;
@@ -956,6 +873,8 @@ createApp({
                 essStatus.value   = decodeOperatingStatus(pointMap['13146']);
                 essPointMap.value = pointMap; // expose for overlay computed
                 const PERCENT_IDS = new Set(['13141','13142','13172','13144']);
+                // ESS point IDs whose unit is W and should be auto-converted to kW when > 1000 W
+                const WATT_POWER_IDS = new Set(['13119','18068','18065','13011','13003']);
                 essMetrics.value = ESS_GROUPS.map(group => ({
                     title: group.title,
                     items: group.ids
@@ -969,6 +888,8 @@ createApp({
                             } else if (PERCENT_IDS.has(id)) {
                                 const pct = parseFloat(raw) * 100;
                                 value = `${pct.toFixed(1)} %`;
+                            } else if (WATT_POWER_IDS.has(id) && unit === 'W') {
+                                value = formatW(raw) ?? `${raw} ${unit}`;
                             } else if (unit) {
                                 value = formatEnergy(raw, unit);
                             } else {
@@ -979,8 +900,7 @@ createApp({
                 })).filter(g => g.items.length > 0);
                 essTimestamp.value = new Date().toLocaleTimeString();
             } catch (err) {
-                essError.value    = err.message;
-                essResponse.value = JSON.stringify({ error: err.message }, null, 2);
+                essError.value = err.message;
             } finally {
                 essLoading.value = false;
             }
@@ -994,12 +914,9 @@ createApp({
                 const text = await res.text();
                 let data;
                 try { data = JSON.parse(text); } catch (_) {
-                    commError.value    = 'Server returned non-JSON response';
-                    commResponse.value = text.slice(0, 2000);
+                    commError.value = 'Server returned non-JSON response';
                     return;
                 }
-                commResponse.value = JSON.stringify(data, null, 2);
-                commCurl.value     = data._curl ?? '';
                 if (!res.ok) {
                     commError.value = data?.error ?? `HTTP ${res.status}`;
                     return;
@@ -1043,8 +960,7 @@ createApp({
                 commMetrics.value = metrics;
                 commTimestamp.value = new Date().toLocaleTimeString();
             } catch (err) {
-                commError.value    = err.message;
-                commResponse.value = JSON.stringify({ error: err.message }, null, 2);
+                commError.value = err.message;
             } finally {
                 commLoading.value = false;
             }
@@ -1058,12 +974,9 @@ createApp({
                 const text = await res.text();
                 let data;
                 try { data = JSON.parse(text); } catch (_) {
-                    meterError.value    = 'Server returned non-JSON response';
-                    meterResponse.value = text.slice(0, 2000);
+                    meterError.value = 'Server returned non-JSON response';
                     return;
                 }
-                meterResponse.value = JSON.stringify(data, null, 2);
-                meterCurl.value     = data._curl ?? '';
                 if (!res.ok) {
                     meterError.value = data?.error ?? `HTTP ${res.status}`;
                     return;
@@ -1094,8 +1007,7 @@ createApp({
                 })).filter(g => g.items.length > 0);
                 meterTimestamp.value = new Date().toLocaleTimeString();
             } catch (err) {
-                meterError.value    = err.message;
-                meterResponse.value = JSON.stringify({ error: err.message }, null, 2);
+                meterError.value = err.message;
             } finally {
                 meterLoading.value = false;
             }
@@ -1118,13 +1030,6 @@ createApp({
         const secondsSince   = ref(0);
 
         // ── HA-exposed state ──────────────────────────────────────────────────
-        // Converts W → kW (2 dp), returns null when data unavailable
-        function toKw(wVal) {
-            if (wVal === undefined || wVal === null || wVal === '') return null;
-            const n = parseFloat(wVal);
-            if (isNaN(n)) return null;
-            return parseFloat((n / 1000).toFixed(2));
-        }
         function toPct(rawVal) {
             if (rawVal === undefined || rawVal === null || rawVal === '') return null;
             const n = parseFloat(rawVal);
@@ -1194,8 +1099,8 @@ createApp({
             essMetrics, essLoading, essError, essTimestamp, essStatus,
             commMetrics, commLoading, commError, commTimestamp,
             meterMetrics, meterLoading, meterError, meterTimestamp,
-            stationMetrics, stationGroups,
-            deviceFields, deviceGroups, faultClass, faultStatus,
+            stationGroups,
+            deviceGroups, faultClass, faultStatus,
             fetchStations, fetchDevices, fetchBattery, fetchEss, fetchCommModule, fetchMeter, refresh
         };
     }
