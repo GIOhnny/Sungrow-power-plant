@@ -1,39 +1,75 @@
-# Sungrow Power Plant — Home Assistant Add-on
+![Sungrow logo](icon.png)  
+A Home Assistant add-on that connects to the Sungrow iSolarCloud API and provides a small built-in web dashboard (Ingress) plus a REST endpoint that can be consumed by Home Assistant sensors and automations.
 
-![Sungrow logo](icon.png)
+## Pre-requisites
 
-A Home Assistant add-on that connects to the **Sungrow iSolarCloud API** and displays live power plant data through a built-in web dashboard.
+Before installing this add-on, you must obtain API credentials from the Sungrow iSolarCloud developer portal:
 
+### 1. Register your application
+
+- Log in to the iSolarCloud [developer portal](https://developer-api.isolarcloud.com/)
+
+- Create a new application **without OAuth 2.0 access** (select "App Key/Secret Key" authentication type)
+   - ⏳ **Note**: Application validation may take several days. Please be patient.
+
+   ![Create application](readme/Picture1.png)
+
+### 2. Obtain your credentials
+
+- Once approved, click the **View** icon (first icon under 'Action' column) to view your application details
+
+   ![View application details](readme/Picture2.png)
+
+- Note down the following credentials — you'll need them to configure the add-on:
+
+   | Add-on Config Field | Developer Portal Field |
+   |---------------------|------------------------|
+   | `app_key` | **App key** |
+   | `secret_key` | **Secret key** |
+   | `user_account` | Your **developer portal email** |
+   | `user_password` | Your **developer portal password** |
+
+   ![Credentials mapping](readme/Picture3.png)
+
+### 3. Optional: Add to Home Assistant sidebar
+
+After installing the add-on, you can optionally configure it to appear in the Home Assistant sidebar for quick access:
+
+![Sidebar configuration](readme/Picture4.png)
+
+### 4. Verify connection
+
+Once configured and started, check the dashboard header for the connection status:
+
+- 🟢 **Connected** — API authentication successful
+- 🔴 **Disconnected** — verify your credentials and network connectivity
 ---
+## Key features
 
-## Features
-
-- 🔌 Connects to the Sungrow iSolarCloud API (`gateway.isolarcloud.eu`)
-- 📊 Built-in web dashboard accessible via Home Assistant Ingress
-- ✅ Live connection status indicator with elapsed-time counter
-- �️ Image-mapped hotspots — click any section of the plant diagram to open its data panel
-- 🌤️ Real-time weather overlay (temperature + condition) from Open-Meteo
-- ⚡ Live power overlays on the diagram (strings, battery, feed-in, load)
-- 🔄 Auto-refreshes every 60 seconds; manual Refresh button available
-- 🏠 Exposes a `/api/ha-state` REST endpoint for Home Assistant sensors & automations
-- 🐛 Structured server-side debug logging (set `log_level: debug` in add-on config)
+- 🔌 Connects to the Sungrow iSolarCloud API (`gateway.isolarcloud.eu`) using App Key / Secret Key + account credentials
+- 📊 Built-in web dashboard accessible via Home Assistant Ingress (panel title: "SungrowPP")
+- ✅ Live connection status indicator and last-updated timer
+- 🖼️ Image-mapped hotspots — click sections of the plant diagram to open device panels
+- 🌤️ Real-time weather (Open-Meteo) shown on the dashboard
+- ⚡ Live power overlays (MPPT, battery, feed-in, load) with sensible unit formatting (W → kW where appropriate)
+- 🔁 Frontend polls the Sungrow API every 60s and pushes a compact HA-friendly state object to the add-on server
+- 🌐 Several proxy endpoints provided for debugging and direct data access: `/api/status`, `/api/stations`, `/api/devices`, `/api/ess`, `/api/meter`, `/api/battery`, `/api/commmodule`, `/api/pskeys`
 
 ---
 
 ## Requirements
 
 - Home Assistant OS or Home Assistant Supervised
-- A valid [Sungrow iSolarCloud](https://www.isolarcloud.eu) account
-- An API **App Key** and **Secret Key** (obtainable from the iSolarCloud developer portal)
+- A valid Sungrow iSolarCloud account
+- An API App Key and Secret Key (from the iSolarCloud developer portal)
 
 ---
 
 ## Installation
 
-1. In Home Assistant, go to **Settings → Add-ons → Add-on Store**
-2. Click the **⋮ menu** (top right) → **Repositories**
-3. Add the URL of this repository and click **Add**
-4. Find **Sungrow Power Plant** in the list and click **Install**
+1. In Home Assistant go to **Settings → Add-ons → Add-on Store**
+2. Click the **⋮ menu** → **Repositories** and add this repository URL
+3. Find **Sungrow Power Plant** and click **Install**
 
 ---
 
@@ -50,7 +86,7 @@ Before starting the add-on, fill in all required fields in the **Configuration**
 | `log_level` | ➖ | Log verbosity: `trace`, `debug`, `info`, `warning`, `error`, `fatal` (default: `info`) |
 | `log_format` | ➖ | Log format: `plain` or `json` (default: `plain`) |
 
-> ⚠️ The add-on will **refuse to start** if any of the four required fields are left empty.
+> ⚠️ **Important**: The add-on validates all required credentials in `run.sh` on startup. If any of the four required fields (`app_key`, `secret_key`, `user_account`, `user_password`) are empty, the add-on will exit immediately with a `[FATAL]` error message in the logs.
 
 ---
 
@@ -71,10 +107,9 @@ Before starting the add-on, fill in all required fields in the **Configuration**
 
 ---
 
-## Home Assistant Integration — REST sensor
+## Home Assistant integration — REST sensor example
 
-The add-on exposes a `/api/ha-state` endpoint that is updated after every 60-second poll cycle.  
-You can consume it in `configuration.yaml` to create sensors usable in dashboards and automations:
+The frontend pushes a compact JSON object every poll cycle. The recommended way to consume it from Home Assistant is the REST integration. Example (add to your `configuration.yaml` or use the UI REST sensor):
 
 ```yaml
 rest:
@@ -118,38 +153,51 @@ rest:
         state_class: measurement
 ```
 
-### Payload fields
+### HA payload (fields)
 
 | Field | Unit | Description |
 | --- | --- | --- |
-| `injection_power_kw` | kW | MPPT1 + MPPT2 total injection power |
-| `battery_charge_w` | W | Battery charging power |
-| `battery_discharge_w` | W | Battery discharging power |
-| `battery_level_pct` | % | Battery state-of-charge |
-| `feed_in_power_w` | W | Feed-in power to grid |
-| `load_power_w` | W | Current household load |
-| `updated_at` | ISO 8601 | Timestamp of last frontend poll |
-| `server_received_at` | ISO 8601 | Timestamp when server received the push |
+| `injection_power_kw` | kW | Total PV injection (MPPT1 + MPPT2), numeric (float) or null |
+| `battery_charge_w` | W | Battery charging power (W) |
+| `battery_discharge_w` | W | Battery discharging power (W) |
+| `battery_level_pct` | % | Battery state-of-charge as percent (numeric) |
+| `feed_in_power_w` | W | Current feed-in power to grid (W) |
+| `load_power_w` | W | Current household load (W) |
+| `updated_at` | ISO 8601 | Timestamp generated by the frontend at the time of the snapshot |
+| `server_received_at` | ISO 8601 | Timestamp set by the server when it received the PUT |
 
-> **Note:** fields are `null` when the corresponding device is offline or data is unavailable.
+> Note: values are `null` when data is unavailable (device offline, missing points, etc.).
 
+---
+
+## Implementation notes
+
+- **Token & device caching**: The server caches authentication tokens and device metadata to reduce API calls. Tokens are automatically refreshed 5 minutes before the 1-hour iSolarCloud expiry.
+- **Auto-retry on auth errors**: If a token expires mid-session (error code 303 or "token expired"), the server automatically re-authenticates and retries the request once.
+- **Chinese → English translation**: Device `type_name` and `factory_name` strings are auto-translated from Chinese to English using a combination of known static translations (instant) and Google Translate API (cached) as fallback.
+- **Unit formatting**: The frontend formats energy/power values using sensible units (Wh → kWh when > 100 Wh, W → kW when > 1000 W) for improved readability on the dashboard and in detail panels.
+- **Mobile responsive**: The dashboard includes responsive CSS media queries to scale overlay text appropriately on mobile devices and small screens.
+
+---
 
 ## Architecture
 
 ```text
 Sungrow-power-plant/
-├── Dockerfile          # Add-on container definition
-├── config.yaml         # Home Assistant add-on manifest
-├── run.sh              # Entrypoint: validates config, starts server
+├── Dockerfile
+├── config.yaml         # Add-on manifest (ingress configured, panel_title: "SungrowPP")
+├── run.sh              # Entrypoint: validates credentials, exports env vars, starts server
 ├── apparmor.txt        # AppArmor security profile
-├── icon.png            # Add-on icon (250×250)
+├── icon.png            # Add-on icon (shown in HA add-on store)
 ├── logo.png            # Add-on logo
 ├── public/
-│   ├── index.html      # Main dashboard page
-│   ├── style.css       # Styles
-│   ├── app.js          # API calls & UI logic
-│   └── images/         # Background image assets
+│   ├── index.html      # Dashboard (Vue 3 SPA)
+│   ├── style.css       # Styles (responsive, mobile-friendly)
+│   ├── app.js          # API calls & UI logic (polling + HA push)
+│   └── images/
+│       └── default.png # Background diagram image
 └── server/
+    ├── package.json    # Node.js dependencies
     ├── server.js       # Express server entry
     └── routes/
         └── api.js      # API proxy routes + HA state endpoint
@@ -157,15 +205,49 @@ Sungrow-power-plant/
 
 ---
 
-## Supported Architectures
+## Supported architectures
 
-| Architecture | Supported |
-| --- | --- |
-| `amd64` | ✅ |
-| `aarch64` | ✅ |
+- `amd64` ✅ Supported
+- `aarch64` ✅ Supported
+
+---
+
+## Developer / API endpoints
+
+The add-on exposes several Express routes (proxied to iSolarCloud) which are useful for debugging or direct access:
+
+- GET `/api/status` — login status and missing-config check
+- GET `/api/stations` — power station list
+- GET `/api/devices` — device list for the first known station (type names are auto-translated to English when possible)
+- GET `/api/ess` — real-time ESS (Energy Storage System) data
+- GET `/api/meter` — real-time Meter data
+- GET `/api/battery` — real-time Battery data
+- GET `/api/commmodule` — communication module data
+- GET `/api/pskeys` — cached mapping of device_sn → ps_key
+
+The frontend also PUTs the latest compact HA state to:
+
+- PUT `/api/ha-state` — called by the frontend after each successful refresh
+- GET `/api/ha-state` — returns the last pushed HA-friendly payload
+
+The server stores a `server_received_at` timestamp for each pushed HA state.
 
 ---
 
 ## License
 
-MIT
+**Copyright © GIOhnny SoftWare — All rights reserved.**
+
+This software is provided for personal use only. You may install and use this Home Assistant add-on, but you may **not**:
+
+- Copy, modify, or create derivative works
+- Redistribute or republish the code
+- Use it for commercial purposes
+
+For licensing inquiries or permission requests, please contact me at giohnny@gmail.com
+
+---
+
+## Contributing
+
+This is a closed-source project. If you encounter issues or have feature requests, please open an issue in the repository. Pull requests are not accepted at this time.

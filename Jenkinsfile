@@ -151,15 +151,17 @@ pipeline {
         }
         always {
             echo "--- Sending notification email ---"
-            emailext(
-                subject: "Build ${currentBuild.fullDisplayName} - ${currentBuild.currentResult}",
-                body: """Build Details:
+            withCredentials([string(credentialsId: 'JenkinsEmail', variable: 'JENKINS_EMAIL')]) {
+                emailext(
+                    subject: "Build ${currentBuild.fullDisplayName} - ${currentBuild.currentResult}",
+                    body: """Build Details:
                 - Project: ${env.JOB_NAME}
                 - Build Number: ${env.BUILD_NUMBER}
                 - Status: ${currentBuild.currentResult}
                 - URL: ${env.BUILD_URL}""",
-                to: 'jenkins@giohnnysoftware.ro'
-            )
+                    to: "${JENKINS_EMAIL}"
+                )
+            }
         }
     }
 }
