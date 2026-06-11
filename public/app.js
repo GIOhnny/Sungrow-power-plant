@@ -63,19 +63,19 @@ createApp({
         //   battLevel       (1325,160)–(1475,215)  ESS point 13141 Battery Level (SOC)
         //   gridPurchase     (355,380)–(458,415)   ESS point 13149 Purchased Power (grid draw)
         const OVERLAY_DEFS = [
-            // id                   x%      y%      w%      h%
-            ['weather',            9.96,  73.24,  12.17,   5.18],
-            ['energyToday',       32.03,  73.24,  13.67,   5.18],
-            ['feedIn',            56.58,  73.24,  12.63,   5.18],
-            ['energyPurchased',   80.47,  73.24,  15.30,   5.18],
-            ['loadPower',         32.55,  57.62,  11.07,   5.86],
-            ['feedInPower',       24.65,  32.03,   7.58,   3.81],
-            ['string1',           36.46,  19.53,   8.46,   4.39],
-            ['string2',           52.41,  19.53,   9.44,   4.39],
-            ['battDischarge',     65.76,  27.34,   7.81,   4.88],
-            ['battCharge',        75.52,  27.34,   7.81,   4.88],
-            ['battLevel',         86.26,  15.63,   9.77,   5.37],
-            ['gridPurchase',      23.11,  37.11,   6.71,   3.42],
+          // id                   x%      y%      w%      h%
+          ["weather", 9.96, 73.24, 12.17, 5.18],
+          ["energyToday", 32.03, 73.24, 13.67, 5.18],
+          ["feedIn", 56.58, 73.24, 12.63, 5.18],
+          ["energyPurchased", 80.47, 73.24, 15.3, 5.18],
+          ["loadPower", 32.55, 57.62, 11.07, 5.86],
+          ["feedInPower", 23.69, 32.03, 9.5, 3.81],
+          ["string1", 35.44, 19.53, 10.5, 4.39],
+          ["string2", 51.38, 19.53, 11.5, 4.39],
+          ["battDischarge", 65.76, 27.34, 7.81, 4.88],
+          ["battCharge", 75.52, 27.34, 7.81, 4.88],
+          ["battLevel", 86.26, 15.63, 9.77, 5.37],
+          ["gridPurchase", 23.11, 37.11, 6.71, 3.42],
         ];
 
         // Reactive computed style objects for each hotspot
