@@ -547,6 +547,46 @@ router.get('/commmodule', async (req, res) => {
     }
 });
 
+// GET /api/powerstation-detail  — extended plant details (getPowerStationDetail)
+// Requires ?sn=<communication module SN> — the frontend passes the Meter
+// (device_type 7) device's communication_dev_sn from /api/devices.
+router.get('/powerstation-detail', async (req, res) => {
+    try {
+        const sn = req.query.sn;
+        if (!sn) return res.status(400).json({ error: 'Missing required query parameter: sn' });
+
+        const creds = getCreds();
+
+        logDebug('PowerStationDetail curl:\n' +
+            `curl --location '${BASE_URL}/getPowerStationDetail' \\\n` +
+            `--header 'x-access-key: ${creds.secretKey}' \\\n` +
+            `--header 'sys_code: ${SYS_CODE}' \\\n` +
+            `--header 'Content-Type: application/json;charset=UTF-8' \\\n` +
+            `--data '${JSON.stringify({ appkey: creds.appKey, token: '***', sn, is_get_ps_remarks: '1', curPage: 1 })}'`);
+
+        let data = await sungrowPostWithRetry('/getPowerStationDetail',
+            (tok) => ({ appkey: creds.appKey, token: tok, sn, is_get_ps_remarks: '1', curPage: 1 }),
+            creds.secretKey
+        );
+        if (data._authError) return res.status(401).json({ error: 'Not authenticated' });
+
+        if (data?.result_code === 'E00003' || data?.result_msg === 'er_token_login_invalid') {
+            logWarn('PowerStationDetail: token invalid (E00003) — re-logging in…');
+            await login();
+            if (!_token) return res.status(401).json({ error: 'Re-authentication failed' });
+            data = await sungrowPost('/getPowerStationDetail', {
+                appkey: creds.appKey, token: _token, sn, is_get_ps_remarks: '1', curPage: 1
+            }, creds.secretKey);
+        }
+
+        logDebug('/powerstation-detail response (truncated):', JSON.stringify(data).slice(0, 500));
+        return res.json(data);
+    } catch (err) {
+        logError('/api/powerstation-detail crashed:', err);
+        return res.status(500).json({ error: err.message, stack: err.stack });
+    }
+});
+
 // GET /api/pskeys  — expose cached ps_key map (device_sn → ps_key)
 router.get('/pskeys', (req, res) => {
     const obj = {};

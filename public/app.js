@@ -137,7 +137,7 @@ createApp({
 
         const activeLoading = computed(() => {
             switch (activeTab.value) {
-                case 'power-station': return stationsLoading.value;
+                case 'power-station': return stationsLoading.value || psDetailLoading.value;
                 case 'devices':       return devicesLoading.value;
                 case 'battery':       return battLoading.value;
                 case 'ess':           return essLoading.value;
@@ -161,7 +161,7 @@ createApp({
 
         function refreshActive() {
             switch (activeTab.value) {
-                case 'power-station': return fetchStations();
+                case 'power-station': return Promise.all([fetchStations(), fetchPowerStationDetail()]);
                 case 'devices':       return fetchDevices();
                 case 'battery':       return fetchBattery();
                 case 'ess':           return fetchEss();
@@ -184,6 +184,15 @@ createApp({
         const devicesLoading   = ref(false);
         const devicesError     = ref('');
         const devicesTimestamp = ref('');
+
+        // ── Power Station Detail (getPowerStationDetail) state ────────────────
+        // SN of the Meter (device_type 7) communication module — used as the
+        // "sn" parameter for getPowerStationDetail.
+        const meterSerialNumber = ref('');
+        const psDetail          = ref(null);
+        const psDetailLoading   = ref(false);
+        const psDetailError     = ref('');
+        const psDetailTimestamp = ref('');
 
         // ── ESS (Energy Storage System) state ────────────────────────────────
         const essMetrics   = ref([]);
@@ -576,9 +585,53 @@ createApp({
         // ── Fault / grid helpers ──────────────────────────────────────────────
         const faultLabel = { 1: '🔴 Fault', 2: '⚠️ Alarm', 3: '✅ Normal' };
 
+        // Plant Construction Status (getPowerStationDetail.build_status)
+        const BUILD_STATUS_MAP = {
+            0: 'Not Started', 1: 'Under Construction', 2: 'Connected',
+            3: 'Planned',     4: 'Not Connected',
+        };
+
+        // Grid Connection Type (getPowerStationDetail.connect_type)
+        const CONNECT_TYPE_MAP = {
+            1: 'Full Grid',
+            2: 'Self-Generated & Self-Used (Surplus Power)',
+            3: 'Self-Generated & Self-Used (No Feed Network)',
+            4: 'Off-Grid',
+        };
+
+        // Plant Type (getPowerStationDetail.ps_type)
+        const PS_TYPE_MAP = {
+            1: 'Utility Plant', 3: 'Distributed PV Plant', 4: 'Residential PV Plant',
+            5: 'Residential Energy Storage Plant', 6: 'Village Plant',
+            7: 'Distributed Energy Storage Plant', 8: 'Poverty Alleviation Plant',
+            9: 'Wind Power Plant', 12: 'C&I Energy Storage Plant',
+        };
+
+        // Sharing Type (getPowerStationDetail.share_type)
+        const SHARE_TYPE_MAP = {
+            '0': 'Not Shared (My Plant)', '1': 'Shared (View Only)', '2': 'Shared (Management)',
+        };
+
+        // Sharing User Type (getPowerStationDetail.share_user_type)
+        const SHARE_USER_TYPE_MAP = { '1': 'Owner', '2': 'Installer' };
+
+        // Currency / tariff unit name translations (param_income_unit_name)
+        const CURRENCY_UNIT_MAP = {
+            '新列伊': 'RON',
+        };
+
+        // Format a Wp value as kWp when >= 1000
+        function formatWp(raw) {
+            if (raw === undefined || raw === null || raw === '') return null;
+            const n = parseFloat(raw);
+            if (isNaN(n)) return null;
+            if (Math.abs(n) >= 1000) return `${(n / 1000).toFixed(2)} kWp`;
+            return `${n} Wp`;
+        }
+
         // Returns grouped { title, items[] } structure (same shape as essMetrics)
         function stationGroups(s) {
-            return [
+            const groups = [
                 {
                     title: '⚡ Live Power',
                     items: [
@@ -605,6 +658,78 @@ createApp({
                     ]
                 },
             ];
+
+            // ── Extra fields from getPowerStationDetail ─────────────────────────
+            const d = psDetail.value;
+            if (d) {
+                const plantInfo = groups[1];
+                plantInfo.items.push(
+                    { label: 'ps_key',    value: d.ps_key                ?? '—' },
+                    { label: 'Plant Type', value: PS_TYPE_MAP[d.ps_type] ?? d.ps_type_name ?? '—' },
+                    { label: 'Time Zone', value: d.ps_current_time_zone  ?? '—' },
+                );
+                if (d.description) {
+                    plantInfo.items.push({ label: 'Description', value: d.description });
+                }
+
+                const status = groups[2];
+                status.items.push(
+                    { label: 'Plant Status',    value: d.ps_status === 1 ? '🟢 Online' : '🔴 Offline' },
+                    { label: 'Grid Connection', value: CONNECT_TYPE_MAP[d.connect_type] ?? '—' },
+                    { label: 'Build Status',    value: BUILD_STATUS_MAP[d.build_status] ?? '—' },
+                    { label: 'Alarms',          value: String(d.alarm_count ?? 0) },
+                    { label: 'Faults',          value: String(d.fault_count ?? 0) },
+                );
+
+                groups.push({
+                    title: '🔧 Design Capacity',
+                    items: [
+                        { label: 'PV Capacity',      value: formatWp(d.design_capacity) ?? '—' },
+                        { label: 'Battery Capacity', value: d.design_capacity_battery != null ? formatEnergy(d.design_capacity_battery, 'Wh') : '—' },
+                        { label: 'PCS Capacity',     value: formatWp(d.design_capacity_pcs) ?? '—' },
+                    ]
+                });
+
+                const unit = CURRENCY_UNIT_MAP[d.param_income_unit_name] ?? d.param_income_unit_name ?? '';
+                groups.push({
+                    title: '💰 Tariff',
+                    items: [
+                        { label: 'Price / kWh', value: d.ps_price_kwh != null ? `${d.ps_price_kwh} ${unit}`.trim() : '—' },
+                        { label: 'Price / Wh',  value: d.ps_price     != null ? `${d.ps_price} ${unit}`.trim()     : '—' },
+                    ]
+                });
+
+                groups.push({
+                    title: '👤 Owner & Sharing',
+                    items: [
+                        { label: 'Owner Email',  value: d.email          ?? '—' },
+                        { label: 'Owner Mobile', value: d.user_moble_tel ?? '—' },
+                        { label: 'Sharing',      value: SHARE_TYPE_MAP[d.share_type] ?? '—' },
+                        { label: 'Shared By',    value: SHARE_USER_TYPE_MAP[d.share_user_type] ?? d.share_user_type ?? '—' },
+                    ]
+                });
+
+                if (d.ps_remarks) {
+                    const remarkItems = Object.entries(d.ps_remarks)
+                        .filter(([, v]) => v)
+                        .map(([k, v]) => ({ label: `Remark ${k.replace('remark', '')}`, value: v }));
+                    if (remarkItems.length > 0) {
+                        groups.push({ title: '📝 Remarks', items: remarkItems });
+                    }
+                }
+
+                if (Array.isArray(d.communication_dev_detail_list) && d.communication_dev_detail_list.length > 0) {
+                    groups.push({
+                        title: '📡 Communication Devices',
+                        items: d.communication_dev_detail_list.map(dev => ({
+                            label: dev.sn,
+                            value: dev.is_enable === 1 ? '✅ Enabled' : '⛔ Disabled'
+                        }))
+                    });
+                }
+            }
+
+            return groups;
         }
 
         // ── Base URL — works both direct and behind HA Ingress prefix ─────────
@@ -776,11 +901,47 @@ createApp({
                 } else {
                     devices.value          = data?.result_data?.pageList ?? [];
                     devicesTimestamp.value = new Date().toLocaleTimeString();
+                    // Locate the Meter device (device_type 7) and remember its
+                    // communication module SN — used as "sn" for getPowerStationDetail
+                    const meter = devices.value.find(d => Number(d.device_type) === 7);
+                    meterSerialNumber.value = meter?.communication_dev_sn ?? '';
                 }
             } catch (err) {
                 devicesError.value = err.message;
             } finally {
                 devicesLoading.value = false;
+            }
+        }
+
+        // Calls getPowerStationDetail using the Meter's communication module SN.
+        // Adds plant design-capacity, fault/alarm counts, tariff, owner and
+        // sharing info to the Power Station panel.
+        async function fetchPowerStationDetail() {
+            if (!meterSerialNumber.value) return;
+            psDetailLoading.value = true;
+            psDetailError.value   = '';
+            try {
+                const res  = await fetch(`${BASE}/api/powerstation-detail?sn=${encodeURIComponent(meterSerialNumber.value)}`);
+                const text = await res.text();
+                let data;
+                try { data = JSON.parse(text); } catch (_) {
+                    psDetailError.value = 'Server returned non-JSON response';
+                    return;
+                }
+                if (!res.ok) {
+                    psDetailError.value = data?.error ?? `HTTP ${res.status}`;
+                    return;
+                }
+                if (data.result_code !== '1' && data.result_code !== 1) {
+                    psDetailError.value = data.result_msg ?? `API error (code ${data.result_code})`;
+                    return;
+                }
+                psDetail.value          = data?.result_data ?? null;
+                psDetailTimestamp.value = new Date().toLocaleTimeString();
+            } catch (err) {
+                psDetailError.value = err.message;
+            } finally {
+                psDetailLoading.value = false;
             }
         }
 
@@ -1017,6 +1178,7 @@ createApp({
             await checkStatus();
             await fetchStations();
             await fetchDevices();
+            await fetchPowerStationDetail();
             await fetchBattery();
             await fetchEss();
             await fetchCommModule();
@@ -1094,6 +1256,7 @@ createApp({
             statusDotClass, statusLabel,
             secondsSince,
             stations, stationsLoading, stationError, stationTimestamp,
+            psDetail, psDetailLoading, psDetailError, psDetailTimestamp, meterSerialNumber,
             devices, devicesLoading, devicesError, devicesTimestamp,
             battMetrics, battLoading, battError, battTimestamp,
             essMetrics, essLoading, essError, essTimestamp, essStatus,
@@ -1101,7 +1264,7 @@ createApp({
             meterMetrics, meterLoading, meterError, meterTimestamp,
             stationGroups,
             deviceGroups, faultClass, faultStatus,
-            fetchStations, fetchDevices, fetchBattery, fetchEss, fetchCommModule, fetchMeter, refresh
+            fetchStations, fetchDevices, fetchPowerStationDetail, fetchBattery, fetchEss, fetchCommModule, fetchMeter, refresh
         };
     }
 }).mount('#app');
