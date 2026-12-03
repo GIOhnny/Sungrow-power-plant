@@ -114,6 +114,7 @@ const KNOWN_TRANSLATIONS = {
     '家庭能源管理器': 'Home Energy Manager',
     '单元':           'Unit',
     '并网点':         'Grid Connection Point',
+    '充电桩':         'EV Charger',
     // factory_name
     '江苏林洋电子有限公司':   'Linyang Electronics Co., Ltd.',
     '阳光电源股份有限公司':   'Sungrow Power Supply Co., Ltd.',
@@ -543,6 +544,47 @@ router.get('/commmodule', async (req, res) => {
         return res.json(data);
     } catch (err) {
         logError('/api/commmodule crashed:', err);
+        return res.status(500).json({ error: err.message, stack: err.stack });
+    }
+});
+
+// GET /api/evcharger  — real-time data for the EV Charger (device_type 51)
+router.get('/evcharger', async (req, res) => {
+    try {
+        const creds = getCreds();
+        if (!await ensureDeviceCache(creds)) return res.status(401).json({ error: 'Not authenticated' });
+
+        const evDevice = getDeviceByType(51);
+        if (!evDevice) return res.status(404).json({ error: 'No EV Charger device (type 51) found in device list' });
+
+        const POINT_IDS_EVCHARGER = [
+            '33708', '33722', '33723', '33702', '33704', '33706', '33710',
+            '33707', '33705', '33703', '33728', '33729', '33716'
+        ];
+        const curl = buildCurl(creds.secretKey, creds.appKey, '***', evDevice.deviceType, POINT_IDS_EVCHARGER, [evDevice.psKey]);
+        logDebug('EvCharger curl:\n' + curl);
+
+        let data = await sungrowPostWithRetry('/getDeviceRealTimeData',
+            (tok) => ({ appkey: creds.appKey, token: tok, device_type: evDevice.deviceType,
+                        point_id_list: POINT_IDS_EVCHARGER, ps_key_list: [evDevice.psKey], curPage: 1, size: 10 }),
+            creds.secretKey
+        );
+        if (data._authError) return res.status(401).json({ error: 'Not authenticated' });
+
+        // Auto-retry once on token-invalid (E00003)
+        if (data?.result_code === 'E00003' || data?.result_msg === 'er_token_login_invalid') {
+            logWarn('EvCharger: token invalid (E00003) — re-logging in…');
+            await login();
+            if (!_token) return res.status(401).json({ error: 'Re-authentication failed' });
+            data = await sungrowPost('/getDeviceRealTimeData', {
+                appkey: creds.appKey, token: _token, device_type: evDevice.deviceType,
+                point_id_list: POINT_IDS_EVCHARGER, ps_key_list: [evDevice.psKey], curPage: 1, size: 10
+            }, creds.secretKey);
+        }
+        logDebug('/evcharger response (truncated):', JSON.stringify(data).slice(0, 500));
+        return res.json(data);
+    } catch (err) {
+        logError('/api/evcharger crashed:', err);
         return res.status(500).json({ error: err.message, stack: err.stack });
     }
 });
