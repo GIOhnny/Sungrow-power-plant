@@ -57,7 +57,15 @@
 
         <!-- Data overlays — positioned over matching areas of the background image -->
         <template v-for="def in OVERLAY_DEFS" :key="def[0]">
-            <div v-if="overlayValues[def[0]] != null"
+            <!-- EV Charger: always visible — grayed when no data, red value when charging -->
+            <div v-if="def[0] === 'evCharger'"
+                 class="img-overlay img-overlay--evCharger"
+                 :class="overlayValues.evCharger == null ? 'img-overlay--grayed' : ''"
+                 :style="overlayStyle(def)">
+                {{ overlayValues.evCharger ?? '— W' }}
+            </div>
+            <!-- All other overlays: only shown when a value is available -->
+            <div v-else-if="overlayValues[def[0]] != null"
                  class="img-overlay"
                  :class="'img-overlay--' + def[0]"
                  :style="overlayStyle(def)">

@@ -1,6 +1,6 @@
 name: "Sungrow power plant"
 description: "Sungrow power plant"
-version: "1.0.2"
+version: "1.0.3"
 slug: "sungrow_power_plant"
 init: false
 arch:
