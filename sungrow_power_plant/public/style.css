@@ -540,10 +540,10 @@ body {
     text-shadow: 0 0 8px rgba(255,61,0,0.75), 0 1px 3px rgba(0,0,0,0.9);
 }
 
-/* EV Charger box — smaller rect over bright arrow, darker backing & smaller text */
+/* EV Charger box — larger text over the bright arrow, with darker backing */
 .img-overlay--evCharger {
     background: rgba(0, 0, 0, 0.65);
-    font-size: clamp(0.7rem, 1.15vw, 0.95rem);
+    font-size: clamp(0.95rem, 1.6vw, 1.3rem);
 }
 
 /* Grayed state — shown when device is offline / no data yet */

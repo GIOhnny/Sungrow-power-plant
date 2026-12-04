@@ -62,7 +62,7 @@ createApp({
         //   battCharge      (1160,280)–(1280,330)  ESS point 13126 Battery Charging Power
         //   battLevel       (1325,160)–(1475,215)  ESS point 13141 Battery Level (SOC)
         //   gridPurchase     (355,380)–(458,415)   ESS point 13149 Purchased Power (grid draw)
-        //   evCharger       (1020,520)–(1100,545)  EV Charger point 33708 Charging Power
+        //   evCharger       (1000,514)–(1120,551)  EV Charger point 33708 Charging Power
         const OVERLAY_DEFS = [
           // id                   x%      y%      w%      h%
           ["weather", 9.96, 73.24, 12.17, 5.18],
@@ -77,7 +77,7 @@ createApp({
           ["battCharge", 75.52, 27.34, 7.81, 4.88],
           ["battLevel", 86.26, 15.63, 9.77, 5.37],
           ["gridPurchase", 23.11, 37.11, 6.71, 3.42],
-          ["evCharger", 66.41, 50.78, 5.21, 2.44],
+          ["evCharger", 65.1, 50.17, 7.81, 3.66],
         ];
 
         // Reactive computed style objects for each hotspot
